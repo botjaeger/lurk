@@ -892,6 +892,57 @@ details p {
   box-shadow: 0 30px 60px rgba(6, 33, 15, 0.35);
 }
 
+/* More from us: a card for Brainrot, after the final call to action. */
+.more {
+  padding-block: 0 96px;
+}
+.more-title {
+  margin-bottom: 24px;
+  font-size: clamp(30px, 3.6vw, 44px);
+}
+.more-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 28px;
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.more-card > img {
+  flex: none;
+  width: 72px;
+  height: 72px;
+}
+.more-copy {
+  flex: 1 1 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.more-copy h3 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.1;
+}
+.more-copy p {
+  margin: 0;
+  max-width: 40em;
+  color: var(--ink-2);
+}
+.more-copy .more-tag {
+  font-weight: 700;
+  color: var(--accent);
+}
+.more-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
 /* Footer */
 .footer {
   padding-block: 32px 48px;
@@ -1067,6 +1118,12 @@ details p {
   .final {
     padding-block: 64px;
   }
+  .more {
+    padding-block: 0 64px;
+  }
+  .more-card {
+    padding: 24px;
+  }
   .get {
     padding-block: 0 64px;
   }
@@ -1162,5 +1219,12 @@ details p {
   }
   .final-card {
     padding: 28px 20px;
+  }
+  .more-card {
+    padding: 20px;
+  }
+  /* The button's label wraps here; a pill would turn into a blob. */
+  .more-links .btn {
+    border-radius: 16px;
   }
 }
