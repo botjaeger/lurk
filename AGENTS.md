@@ -62,6 +62,7 @@ is read-only at the top level and a job asks for more (`tests/workflows.test.ts`
 | Path | Role |
 |---|---|
 | `manifest.json` | Base manifest (Chrome). `manifest.firefox.json` / `manifest.safari.json` are overlays. |
+| `amo-metadata.json` | The Firefox Add-ons listing and reviewer notes. Every release sends it (`web-ext sign --amo-metadata`), so keep its facts true. |
 | `src/background.ts` | Service worker (Firefox: background script). Applies state: toggles the DNR rulesets, badge, title, pass-through alarm; adds Stats counts. |
 | `rules.json`, `rules-typing.json` | Static DNR rulesets `block_receipts` (Google Chat + Teams Seen) and `block_typing` (Google Chat typing). |
 | `src/sites.ts` | The one list of supported apps (`SITES`: id, host regex, name, `covers`, optional `note`) and `siteFor(host)`. Imported by the popup and the worker. |
@@ -155,8 +156,8 @@ Every one of these changes together:
   the manifest and the Safari project's "Lurk Extension" target)
 - tests: the per-app e2e checks, the popup `view()` checks in `social.e2e.mjs`, the Stats rows in
   `stats.e2e.mjs`
-- `README.md` (table, how it works, limits), `site/index.html` (intro, app strip, table, footer),
-  `site/privacy.html` (host list), `site/terms.html` (not-affiliated list)
+- `amo-metadata.json` (description), `README.md` (table, how it works, limits), `site/index.html` (intro,
+  app strip, table, footer), `site/privacy.html` (host list), `site/terms.html` (not-affiliated list)
 
 ## Testing
 

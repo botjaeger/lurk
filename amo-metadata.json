@@ -1,0 +1,20 @@
+{
+  "slug": "lurk-read-receipts",
+  "categories": ["social-communication", "privacy-security"],
+  "summary": {
+    "en-US": "Read without the receipt: hides Seen, typing and story views in web chat apps."
+  },
+  "description": {
+    "en-US": "Lurk stops web chat apps from telling people that you read their message, watched their story or are typing. Open the chat, read every word, answer when you are ready.\n\nWhat it hides:\n\n- Messenger and Facebook: Seen (except in end-to-end encrypted chats), typing, story views\n- Instagram: Seen, typing, story views\n- WhatsApp Web: blue ticks, typing and recording, status views\n- Google Chat, also in Gmail: Seen, typing\n- Microsoft Teams: Seen, typing\n\nEach signal has its own switch. \"Let receipts through for 10 s\" turns hiding off for that time, then Lurk turns back on by itself. Stats counts what Lurk hid, per app, in your browser only.\n\nGood to know:\n\n- When you reply, the app marks the chat as read. No extension can stop that.\n- A chat stays unread for you until you reply or let a receipt through.\n- Only the web apps in this browser are covered, not phone or desktop apps.\n- If an app changes how it sends receipts, hiding can stop on that app until Lurk is updated.\n\nPrivacy: no account, no servers, nothing collected. Lurk is open source.\n\nLurk is not affiliated with Meta, Google or Microsoft."
+  },
+  "homepage": {
+    "en-US": "https://botjaeger.github.io/lurk/"
+  },
+  "support_url": {
+    "en-US": "https://github.com/botjaeger/lurk/issues"
+  },
+  "version": {
+    "license": "MIT",
+    "approval_notes": "The attached source archive is the repository at the release tag (https://github.com/botjaeger/lurk).\nBuild: Node.js 22, pnpm 11.7.0 and the \"zip\" command. Run \"pnpm install --frozen-lockfile\", then \"pnpm build:firefox\". The result is dist/firefox and dist/lurk-firefox.zip.\nesbuild bundles the TypeScript in src/ and does not minify it. The extension has no run-time dependencies and loads no remote code.\nThe scripts in the MAIN world patch the page's own WebSocket, fetch, XMLHttpRequest, worker and crypto calls, only to change or stop the read-receipt, typing and story-view signals. README.md, \"How it works\", describes each app. No data leaves the browser.\nNo test account is supplied: each app needs the reviewer's own account."
+  }
+}

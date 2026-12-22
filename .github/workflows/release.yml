@@ -69,6 +69,7 @@ jobs:
           pnpm build
           # AMO reviewers rebuild from this archive (README.md, "Install").
           git archive --format=zip -o dist/lurk-source.zip HEAD
+          cp amo-metadata.json dist/
 
       - uses: actions/upload-artifact@v7
         with:
@@ -77,6 +78,7 @@ jobs:
             dist/lurk-chrome.zip
             dist/lurk-firefox.zip
             dist/lurk-source.zip
+            dist/amo-metadata.json
           if-no-files-found: error
 
   chrome:
@@ -156,6 +158,7 @@ jobs:
         with:
           node-version: 22
 
+      # Creates the listing on the first release, then adds a version to it.
       - name: Publish to Firefox Add-ons
         if: env.WEB_EXT_API_KEY != '' && env.WEB_EXT_API_SECRET != ''
         run: |
@@ -164,6 +167,7 @@ jobs:
             --source-dir firefox \
             --channel listed \
             --upload-source-code lurk-source.zip \
+            --amo-metadata amo-metadata.json \
             --approval-timeout 0
 
   github-release:

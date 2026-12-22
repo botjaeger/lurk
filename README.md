@@ -193,10 +193,15 @@ One-time setup (Chrome):
 Check the Chrome settings without sending anything:
 `GITHUB_REF_NAME=v<version> CWS_…=… node scripts/cws-publish.mjs --dry-run`.
 
-Firefox: the first version is submitted by hand on addons.mozilla.org. Then add the repository secrets
-`AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (an [AMO API key](https://addons.mozilla.org/developers/addon/api/key/));
-the job signs `dist/lurk-firefox.zip` for the listed channel with `web-ext sign` and uploads the source
-zip, from which reviewers rebuild it (`pnpm install && pnpm build`, see Install).
+One-time setup (Firefox): add the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`, an
+[AMO API key](https://addons.mozilla.org/developers/addon/api/key/) of the account that owns the add-on
+(one key per account, so Brainrot uses the same one; a new key stops the old one). The next release then
+does the rest: `web-ext sign` submits `dist/lurk-firefox.zip` to the listed channel, creates the listing
+if there is none, and uploads the source zip, from which reviewers rebuild it.
+
+`amo-metadata.json` holds the listing (summary, description, categories, links, licence) and the notes for
+reviewers. Each release writes it to addons.mozilla.org, so change the text in that file, not in
+the AMO dashboard. Only the screenshots (`pnpm store-assets`) are added by hand, in the dashboard.
 
 ## Website
 
