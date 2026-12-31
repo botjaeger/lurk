@@ -17,6 +17,11 @@ export const STORES: Record<
     state: "live",
     url: "https://chromewebstore.google.com/detail/lurk/niknnfeppnikjmdeobipmimojaikecfm",
   },
-  firefox: { name: "Firefox", store: "Firefox Add-ons", state: "pending" },
+  firefox: {
+    name: "Firefox",
+    store: "Firefox Add-ons site",
+    state: "live",
+    url: "https://addons.mozilla.org/en-US/firefox/addon/lurk-read-receipts/",
+  },
   safari: { name: "Safari", store: "Mac App Store", state: "pending" },
 };

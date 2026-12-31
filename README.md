@@ -35,7 +35,10 @@ against a live signed-in session.
 **Chrome, Edge, Brave:** install it from the
 [Chrome Web Store](https://chromewebstore.google.com/detail/lurk/niknnfeppnikjmdeobipmimojaikecfm).
 
-Firefox and Safari are not in their stores yet. Build it and load it yourself:
+**Firefox 142 or later:** install it from
+[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/lurk-read-receipts/).
+
+Safari is not in its store yet. To use it there, or to run a development build, build it and load it yourself:
 
 ```sh
 git clone https://github.com/botjaeger/lurk.git
@@ -46,7 +49,7 @@ pnpm build        # writes dist/chrome, dist/firefox and dist/safari
 
 - **Chrome, Edge, Brave (development build):** open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**
   and choose `dist/chrome`.
-- **Firefox 142 or later:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**
+- **Firefox (development build):** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**
   and choose `dist/firefox/manifest.json`. Firefox removes it when it quits.
 - **Safari 26 or later (macOS 14+):** `pnpm safari:app` builds `dist/Lurk.app` (needs Xcode). In Safari,
   turn on **Settings → Advanced → Show features for web developers**, then **Develop → Allow Unsigned
