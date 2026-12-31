@@ -63,15 +63,15 @@ async function shot({ url, theme, local, stats = false, pauseSeconds = 0 }) {
     signals: { seen: true, stories: true, typing: true },
     pauseUntil: pauseSeconds ? Date.now() + pauseSeconds * 1000 - 300 : 0,
     stats: STATS,
-    theme,
     ...local,
   });
-  await popup.setViewportSize({ width: 360, height: 900 });
+  await popup.emulateMedia({ colorScheme: theme });
+  await popup.setViewportSize({ width: 380, height: 600 });
   await popup.goto(`chrome-extension://${id}/popup.html`);
   await popup.evaluate((u) => globalThis.renderSite(u), url);
-  if (stats) await popup.getByText("Stats", { exact: true }).click();
+  if (stats) await popup.locator("#open-stats").click();
   await popup.waitForTimeout(400);
-  const main = popup.locator("main");
+  const main = popup.locator("main:visible");
   return { png: await main.screenshot(), box: await main.boundingBox() };
 }
 

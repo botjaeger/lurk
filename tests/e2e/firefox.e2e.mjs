@@ -77,13 +77,10 @@ try {
   );
   await ext.evaluate(() => renderSite("https://www.instagram.com/"));
   await wait(200);
-  const popupText = await ext.evaluate(() => [
-    document.getElementById("site-heading").textContent,
-    document.getElementById("status").textContent,
-  ]);
+  const popupText = await ext.evaluate(() => document.getElementById("status").textContent.trim());
   check(
-    "popup renders: Hide on Instagram, hiding all three",
-    popupText.join(" | ") === "Hide on Instagram | Hiding Seen, story views and typing",
+    "popup renders on Instagram: hiding all three",
+    popupText === "Hiding Seen, typing, stories",
     popupText,
   );
 
@@ -229,11 +226,11 @@ try {
   check("Seen switched off: Google Chat receipt goes through", r.status === 200, r);
   await setLocal({ signals: { seen: true, stories: true, typing: true } });
 
-  // Reset stats: two clicks in the popup; the background script clears the counts.
-  await ext.evaluate(() => (document.querySelector("details.stats").open = true));
+  // Reset stats: confirmed in the popup; the background script clears the counts.
+  await ext.evaluate(() => document.getElementById("open-stats").click());
   await wait(200);
   await ext.evaluate(() => document.getElementById("reset-stats").click());
-  await ext.evaluate(() => document.getElementById("reset-stats").click());
+  await ext.evaluate(() => document.getElementById("reset-confirm").click());
   await wait(600);
   s = await bg();
   check(

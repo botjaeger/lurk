@@ -2,17 +2,17 @@
 // build bundles what each script uses into that script, so nothing is shared at run time.
 
 /** The three signals Lurk hides. */
-export type Kind = "seen" | "stories" | "typing";
-export const KINDS: readonly Kind[] = ["seen", "stories", "typing"];
+export type Kind = "seen" | "typing" | "stories";
+export const KINDS: readonly Kind[] = ["seen", "typing", "stories"];
 export const isKind = (value: unknown): value is Kind => KINDS.includes(value as Kind);
 
 export type Signals = Record<Kind, boolean>;
 
-/** How the popup's status and the toolbar title name each signal. */
+/** How the popup's status and the toolbar title name each signal. KINDS is the order both use. */
 export const KIND_WORDS: Record<Kind, string> = {
   seen: "Seen",
-  stories: "story views",
   typing: "typing",
+  stories: "story views",
 };
 
 /** "a", "a and b", "a, b and c". */
@@ -34,11 +34,9 @@ export interface Stored {
   /** Epoch ms while "Let receipts through" runs. */
   pauseUntil?: number;
   stats?: Stats;
-  /** Absent: follow the system. */
-  theme?: "light" | "dark";
 }
 
-/** The stored keys that change what is blocked (a change re-applies them; stats and theme do not). */
+/** The stored keys that change what is blocked (a change re-applies them; stats do not). */
 export const SETTINGS = ["enabled", "signals", "pauseUntil"] as const;
 export const isSetting = (key: string) => (SETTINGS as readonly string[]).includes(key);
 

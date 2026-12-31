@@ -10,32 +10,63 @@ function detectBrowser(): Browser {
   return "chrome";
 }
 
-// Primary buttons name the visitor's browser. While a listing is pending they lead to #get,
-// which says where each version stands; once live they go straight to the store.
+// The HTML already links both live stores, with Chrome's button prominent. The visitor's own browser
+// takes that place when its listing is live.
 const browser = detectBrowser();
-const entry = STORES[browser];
-for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-cta]")) {
-  const label = link.querySelector("[data-cta-label]") ?? link;
-  if (entry.state === "live" && entry.url) {
-    link.href = entry.url;
-    label.textContent = `Add to ${entry.name}${link.dataset.ctaSuffix ?? ""}`;
-  } else {
-    link.href = "#get";
-    label.textContent = `Get Lurk for ${entry.name}`;
+if (STORES[browser].state === "live") {
+  const ctas = [...document.querySelectorAll<HTMLElement>("[data-cta]")];
+  for (const link of ctas) {
+    const mine = link.dataset.cta === browser;
+    link.classList.toggle("btn-prime", mine);
+    if (mine) link.parentElement?.prepend(link);
   }
+  for (const row of document.querySelectorAll<HTMLElement>("[data-store]"))
+    row
+      .querySelector("[data-store-link]")
+      ?.classList.toggle("btn-prime", row.dataset.store === browser);
+}
+const mine = document.querySelector<HTMLElement>(`[data-store="${browser}"] [data-this-browser]`);
+if (mine) mine.hidden = false;
+
+// "Send link to a computer" (phones and tablets): the system's share sheet, else a copied link, else
+// the email the link itself opens.
+for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-share]")) {
+  link.addEventListener("click", (event) => {
+    const url = new URL("./", location.href).href;
+    if ("share" in navigator) {
+      event.preventDefault();
+      navigator.share({ title: "Lurk", url }).catch(() => {
+        // The visitor closed the share sheet.
+      });
+    } else if ("clipboard" in navigator) {
+      event.preventDefault();
+      (navigator as Navigator).clipboard.writeText(url).then(
+        () => {
+          const label = link.querySelector("[data-share-label]");
+          if (label) label.textContent = "Link copied";
+        },
+        () => {
+          location.href = link.href;
+        },
+      );
+    }
+  });
 }
 
-// The "Get Lurk" cards: one per browser, store link when live.
-for (const card of document.querySelectorAll<HTMLElement>("[data-store]")) {
-  const store = STORES[card.dataset.store as Browser];
-  const status = card.querySelector("[data-store-status]");
-  const link = card.querySelector<HTMLAnchorElement>("[data-store-link]");
-  if (card.dataset.store === browser) card.classList.add("is-yours");
-  if (store.state === "live" && store.url && link) {
-    link.href = store.url;
-    link.hidden = false;
-    if (status) status.textContent = `On the ${store.store}`;
-  }
+// The phone menu closes after a link in it is followed, on Escape, and on a tap outside it.
+const menu = document.querySelector<HTMLDetailsElement>("[data-menu]");
+if (menu) {
+  menu.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("a")) menu.open = false;
+  });
+  document.addEventListener("click", (event) => {
+    if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menu.open) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  });
 }
 
 for (const el of document.querySelectorAll("[data-version]")) el.textContent = `v${VERSION}`;

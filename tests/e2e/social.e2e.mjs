@@ -603,12 +603,12 @@ await ctx.route(/^https:\/\/(chat|mail)\.google\.com\//, (route) =>
     (await sw.evaluate(() => chrome.storage.local.get("signals"))).signals.stories === true,
   );
 
-  // Status line and badge follow the Hide boxes.
-  const status = () => popup.locator("#status").textContent();
+  // Status line and badge follow the Hide switches.
+  const status = async () => (await popup.locator("#status").textContent()).trim();
   const badge = () => sw.evaluate(() => chrome.action.getBadgeText({}));
   check(
     "status with every switch on",
-    (await status()) === "Hiding Seen, story views and typing" && (await badge()) === "",
+    (await status()) === "Hiding Seen, typing, stories" && (await badge()) === "",
     await status(),
   );
   await setLocal({ signals: { seen: true, stories: false, typing: true } });
@@ -625,15 +625,15 @@ await ctx.route(/^https:\/\/(chat|mail)\.google\.com\//, (route) =>
   await wait(300);
   const none = {
     status: await status(),
-    tone: await popup.locator("#status").getAttribute("data-tone"),
     hero: await popup.locator("#hero").getAttribute("data-state"),
+    pass: await popup.locator("#pass").isVisible(),
     badge: await badge(),
   };
   check(
-    "nothing switched on: warning status, hero steps back, OFF badge",
-    none.status === "On, but nothing is switched on below" &&
-      none.tone === "warn" &&
-      none.hero === "off" &&
+    "nothing switched on: status says so, header steps back, no pass button, OFF badge",
+    none.status === "On. All switches are off." &&
+      none.hero === "idle" &&
+      !none.pass &&
       none.badge === "OFF",
     none,
   );
@@ -641,14 +641,21 @@ await ctx.route(/^https:\/\/(chat|mail)\.google\.com\//, (route) =>
   await wait(300);
   check("ticked again: badge clears", (await badge()) === "");
 
-  // Each kind of page: the "Hide on …" heading, the status pill, the tip, and each row's switch.
+  // Each kind of page: the status, the notes, each row's switch, the pass button and the Open list.
+  const heights = {};
   const view = async (url) => {
     await popup.evaluate((u) => renderSite(u), url);
     await wait(100);
-    return popup.evaluate(() => ({
-      heading: document.getElementById("site-heading").textContent,
-      status: document.getElementById("status").textContent,
-      tip: document.getElementById("tip").textContent,
+    const shown = await popup.evaluate(() => ({
+      status: document.getElementById("status").textContent.trim(),
+      hero: document.getElementById("hero").dataset.state,
+      seenNote: document.querySelector('[data-note="seen"]').textContent,
+      footnote: document.getElementById("signals-note").textContent,
+      pass: document.getElementById("pass").offsetWidth > 0,
+      open: [...document.querySelectorAll("#open a")]
+        .filter((a) => a.offsetWidth > 0)
+        .map((a) => a.textContent),
+      height: document.documentElement.getBoundingClientRect().height,
       boxes: Object.fromEntries(
         [...document.querySelectorAll("[data-signal]")].map((e) => [
           e.dataset.signal,
@@ -661,84 +668,86 @@ await ctx.route(/^https:\/\/(chat|mail)\.google\.com\//, (route) =>
         ]),
       ),
     }));
+    heights[`${shown.status} ${url}`] = shown.height;
+    return shown;
   };
   const usable = (b) => Object.values(b).every((x) => !x.disabled && x.shown && x.why === "");
+  const APPLY = "These switches apply to every app.";
   let v = await view("https://www.instagram.com/direct/t/1/");
   check(
-    "Instagram: heading, all three hidden, every switch usable",
-    v.heading === "Hide on Instagram" &&
-      v.status === "Hiding Seen, story views and typing" &&
+    "Instagram: all three hidden, every switch usable, pass button, no Open list",
+    v.status === "Hiding Seen, typing, stories" &&
+      v.hero === "hiding" &&
+      v.footnote === APPLY &&
+      v.pass &&
+      !v.open.length &&
       usable(v.boxes),
     v,
   );
   v = await view("https://www.messenger.com/t/1");
   check(
-    "Messenger: names the encrypted-chat gap in the tip",
-    v.heading === "Hide on Facebook and Messenger" && /encrypted chats still send Seen/.test(v.tip),
+    "Messenger: names the encrypted-chat gap under Seen",
+    v.seenNote === "Not in end-to-end encrypted chats" && usable(v.boxes),
     v,
   );
   v = await view("https://chat.google.com/u/2/app");
   check(
     "Google Chat: Seen and typing hidden; Story views says why, no switch, setting kept",
     v.status === "Hiding Seen and typing" &&
+      v.seenNote === "" &&
       v.boxes.stories.disabled &&
       !v.boxes.stories.shown &&
-      v.boxes.stories.why === "Not on Google Chat" &&
+      v.boxes.stories.why === "Not in Google Chat" &&
       v.boxes.stories.checked &&
       !v.boxes.seen.disabled,
     v,
   );
   v = await view("https://mail.google.com/chat/u/0/");
-  check("Chat in Gmail counts as Google Chat", v.heading === "Hide on Google Chat", v);
-  v = await view("https://www.tiktok.com/messages");
-  check(
-    "TikTok: not covered (its web chat sends no Seen or typing)",
-    v.status === "Lurk does nothing on this site" && v.heading === "Hide on this site",
-    v,
-  );
+  check("Chat in Gmail counts as Google Chat", v.boxes.stories.why === "Not in Google Chat", v);
   v = await view("https://web.whatsapp.com/");
   check(
-    "WhatsApp: all three hidden, phone note in the tip",
-    v.status === "Hiding Seen, story views and typing" && usable(v.boxes) && /phone/.test(v.tip),
-    v,
-  );
-  v = await view("https://app.slack.com/client/T1/D1");
-  check(
-    "Slack: not covered (support removed)",
-    v.status === "Lurk does nothing on this site" && v.heading === "Hide on this site",
+    "WhatsApp: all three hidden, what Seen covers, phone note",
+    v.status === "Hiding Seen, typing, stories" &&
+      usable(v.boxes) &&
+      v.seenNote === "Blue ticks and voice notes" &&
+      /phone still shows/.test(v.footnote),
     v,
   );
   for (const host of ["teams.microsoft.com", "teams.live.com", "teams.cloud.microsoft"]) {
     v = await view(`https://${host}/v2/`);
     check(
       `Teams (${host}): Seen and typing hidden, Story views locked`,
-      v.heading === "Hide on Teams" &&
-        v.status === "Hiding Seen and typing" &&
-        v.boxes.stories.why === "Not on Teams",
+      v.status === "Hiding Seen and typing" && v.boxes.stories.why === "Not in Teams",
       v,
     );
   }
-  v = await view("https://example.com/");
+  // Pages Lurk does nothing on: TikTok and Slack (their web chats have nothing to hide), any other
+  // site, a look-alike domain, a browser page, and a page Chrome will not share.
+  for (const url of [
+    "https://www.tiktok.com/messages",
+    "https://app.slack.com/client/T1/D1",
+    "https://example.com/",
+    "https://notfacebook.com/",
+    "chrome://newtab/",
+    undefined,
+  ]) {
+    v = await view(url);
+    check(
+      `${url ?? "unknown page"}: links the five apps, switches usable, no pass button`,
+      v.status === "On. Open a chat app to use it." &&
+        v.hero === "idle" &&
+        v.open.join() === "Google Chat,Instagram,Messenger,Teams,WhatsApp" &&
+        !v.pass &&
+        usable(v.boxes),
+      v,
+    );
+  }
+  const links = await popup.$$eval("#open a", (as) => as.map((a) => [a.href, a.target]));
   check(
-    'unsupported site: says Lurk does nothing, every row locked as "Not on this site"',
-    v.heading === "Hide on this site" &&
-      v.status === "Lurk does nothing on this site" &&
-      Object.values(v.boxes).every((x) => x.disabled && x.why === "Not on this site"),
-    v,
-  );
-  v = await view("https://notfacebook.com/");
-  check("look-alike domain is not Facebook", v.status === "Lurk does nothing on this site", v);
-  v = await view("chrome://newtab/");
-  check(
-    "browser page: Lurk does nothing on this page, switches stay usable",
-    v.heading === "Hide" && v.status === "Lurk does nothing on this page" && usable(v.boxes),
-    v,
-  );
-  v = await view(undefined);
-  check(
-    "page Chrome will not share: same as a browser page",
-    v.status === "Lurk does nothing on this page" && usable(v.boxes),
-    v,
+    "Open list: every link is a supported app, in a new tab",
+    links.length === 5 &&
+      links.every(([href, target]) => href.startsWith("https://") && target === "_blank"),
+    links,
   );
 
   await view("https://chat.google.com/u/0/");
@@ -750,61 +759,55 @@ await ctx.route(/^https:\/\/(chat|mail)\.google\.com\//, (route) =>
     kept.stories === true && kept.typing === false,
     kept,
   );
+  check("Google Chat with typing off: status names only Seen", (await status()) === "Hiding Seen");
+  await popup.getByLabel("Seen on messages").uncheck();
+  await wait(200);
   check(
-    "Google Chat with typing off: status names only Seen",
-    (await popup.locator("#status").textContent()) === "Hiding Seen",
+    "Google Chat with only Story views on: nothing to hide there",
+    (await status()) === "On. Nothing to hide in Google Chat.",
+    await status(),
   );
+  await popup.getByLabel("Seen on messages").check();
+  await wait(200);
   await popup.getByLabel("Typing").check();
   await wait(200);
 
-  await view("https://www.instagram.com/");
   await setLocal({ enabled: false });
   await wait(300);
-  const off = {
-    status: await popup.locator("#status").textContent(),
-    hero: await popup.locator("#hero").getAttribute("data-state"),
-  };
+  v = await view("https://www.instagram.com/");
   check(
-    "switched off: status warns, hero steps back",
-    off.status === "Off: people see when you read" && off.hero === "off",
-    off,
+    "switched off: status, header steps back, switches kept, no pass button",
+    v.status === "Off. People see you read." &&
+      v.hero === "off" &&
+      v.footnote === "These apply again when you turn on Lurk mode." &&
+      !v.pass &&
+      usable(v.boxes),
+    v,
   );
+  await view(undefined);
   await setLocal({ enabled: true });
   await wait(300);
 
-  // Theme button: picks the other theme, remembers it, and says what it will do next.
-  const theme = async () =>
-    popup.evaluate(() => ({
-      attr: document.documentElement.dataset.theme || "",
-      label: document.getElementById("theme").getAttribute("aria-label"),
-    }));
-  await popup.emulateMedia({ colorScheme: "light" });
-  await popup.getByRole("button", { name: "Switch to dark theme" }).click();
-  await wait(200);
-  let t = await theme();
-  check(
-    "theme button: light → dark, label flips",
-    t.attr === "dark" && t.label === "Switch to light theme",
-    t,
-  );
-  check(
-    "theme stored",
-    (await sw.evaluate(() => chrome.storage.local.get("theme"))).theme === "dark",
-  );
-  await popup.reload();
+  // Chrome gives a popup at most 800x600: every state above, and the largest Stats, must fit.
+  const big = { seen: 123456, typing: 123456, stories: 123456 };
+  await setLocal({
+    stats: {
+      since: 1,
+      sites: { gchat: big, meta: big, instagram: big, whatsapp: big, teams: big },
+    },
+  });
   await wait(300);
-  t = await theme();
-  check("theme survives reopening", t.attr === "dark", t);
-  await popup.getByRole("button", { name: "Switch to light theme" }).click();
-  await wait(200);
-  t = await theme();
-  check("theme button: dark → light", t.attr === "light" && t.label === "Switch to dark theme", t);
-  await sw.evaluate(() => chrome.storage.local.remove("theme"));
-  await onInstagram();
+  await popup.locator("#open-stats").click();
+  heights.stats = await popup.evaluate(
+    () => document.documentElement.getBoundingClientRect().height,
+  );
+  const wide = await popup.evaluate(() => document.documentElement.scrollWidth);
   check(
-    "version shown from the manifest",
-    (await popup.locator("#version").textContent()) ===
-      `v${await sw.evaluate(() => chrome.runtime.getManifest().version)}`,
+    "popup: every state fits 600 px of height, and 380 px of width",
+    Object.values(heights).every((h) => h > 200 && h <= 600) &&
+      wide <= Math.max(380, await popup.evaluate(() => innerWidth)) &&
+      (await popup.evaluate(() => document.body.scrollWidth)) === 380,
+    heights,
   );
 }
 
@@ -832,7 +835,7 @@ await ctx.route(/^https:\/\/(chat|mail)\.google\.com\//, (route) =>
           method: "Runtime.evaluate",
           params: {
             expression:
-              "new Promise((r) => setTimeout(r, 400)).then(() => document.getElementById('site-heading').textContent + ' | ' + document.getElementById('status').textContent)",
+              "new Promise((r) => setTimeout(r, 400)).then(() => document.getElementById('open').hidden + ' | ' + document.getElementById('status').textContent.trim())",
             awaitPromise: true,
             returnByValue: true,
           },
@@ -844,12 +847,12 @@ await ctx.route(/^https:\/\/(chat|mail)\.google\.com\//, (route) =>
   }
   check(
     "real popup on an Instagram tab shows Instagram",
-    popupText === "Hide on Instagram | Hiding Seen, story views and typing",
+    popupText === "true | Hiding Seen, typing, stories",
     popupText,
   );
 
-  // Every painted frame from the moment it opens shows that state, never "Lurk does nothing on this
-  // page" or unticked switches first (C11). Reloaded with a recorder of each visible frame.
+  // Every painted frame from the moment it opens shows that state, never "Open a chat app" or
+  // unticked switches first (C11). Reloaded with a recorder of each visible frame.
   const targets = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`)).json();
   const target = targets.find((t) => t.url.endsWith("/popup.html"));
   const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -874,8 +877,8 @@ await ctx.route(/^https:\/\/(chat|mail)\.google\.com\//, (route) =>
       const frame = () => {
         const b = document.body;
         if (b && getComputedStyle(b).visibility !== "hidden") {
-          const v = document.getElementById("site-heading").textContent + " | " +
-            document.getElementById("status").textContent + " | " + document.getElementById("enabled").checked;
+          const v = document.getElementById("open").hidden + " | " +
+            document.getElementById("status").textContent.trim() + " | " + document.getElementById("enabled").checked;
           if (window.__frames.at(-1) !== v) window.__frames.push(v);
         }
         if (window.__frames.length < 20) requestAnimationFrame(frame);
@@ -890,8 +893,7 @@ await ctx.route(/^https:\/\/(chat|mail)\.google\.com\//, (route) =>
   ws.close();
   check(
     "real popup: the first painted frame is already the Instagram state",
-    painted.length === 1 &&
-      painted[0] === "Hide on Instagram | Hiding Seen, story views and typing | true",
+    painted.length === 1 && painted[0] === "true | Hiding Seen, typing, stories | true",
     painted,
   );
 }

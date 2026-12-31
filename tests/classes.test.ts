@@ -21,7 +21,7 @@ const WRITE = /storage\.(local|session|sync)\.(set|remove|clear)\(/;
 
 test("C1: outside the worker, scripts write only keys they set outright (no read first)", () => {
   // Keys the popup writes from what is on screen; nothing else may read-then-write them.
-  const outright = new Set(["signals", "theme", "enabled"]);
+  const outright = new Set(["signals", "enabled"]);
   const offenders: string[] = [];
   for (const file of sources("src").filter((f) => f !== "src/background.ts")) {
     read(file)
@@ -91,37 +91,44 @@ const contrast = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05);
 };
 
+// The custom properties of the `n`th rule that opens with `selector {` (0 = light, 1 = dark).
+const tokensOf = (css: string, selector: string, n = 0) => {
+  const at = [...css.matchAll(new RegExp(`(?:^|\\n)\\s*${selector} \\{`, "g"))][n]?.index ?? -1;
+  expect(at, `${selector} #${n}`).toBeGreaterThanOrEqual(0);
+  const body = css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
+  return Object.fromEntries(
+    [...body.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2]]),
+  );
+};
+const themesOf = (css: string, selector: string) => {
+  const light = tokensOf(css, selector);
+  return { light, dark: { ...light, ...tokensOf(css, selector, 1) } };
+};
+
 test("C5: popup token pairs meet contrast in light and dark", () => {
   const css = read("src/popup/popup.css");
-  const block = (selector: string) => {
-    const at = css.indexOf(selector);
-    const body = css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
-    return Object.fromEntries(
-      [...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
-    );
-  };
-  const light = block(":root {");
-  const dark = { ...light, ...block(':root[data-theme="dark"] {') };
-  // The system-dark block must match the explicit dark one.
-  expect(block(':root:not([data-theme="light"]) {')).toEqual(block(':root[data-theme="dark"] {'));
-  const heroTrack = /\.switch-hero:checked \{\s*background: (#[0-9a-f]{6});/i.exec(css)?.[1] ?? "";
-  // On the stepped-back card (off, paused) the hero switch uses --accent, checked below on --card.
-  expect(css).toMatch(
-    /\.hero\[data-state="off"\] \.switch-hero:checked \{\s*background: var\(--accent\);/,
-  );
-  for (const [name, t] of Object.entries({ light, dark })) {
+  const heroTrack =
+    /\.hero\[data-state="hiding"\] \.switch-hero \{\s*background: (#[0-9a-f]{6});/i.exec(
+      css,
+    )?.[1] ?? "";
+  for (const [name, t] of Object.entries(themesOf(css, ":root"))) {
     // [foreground, background, minimum]
     const pairs: [string, string, number][] = [
       [t.ink, t.bg, 4.5],
       [t.ink, t.card, 4.5],
       [t.muted, t.bg, 4.5],
       [t.muted, t.card, 4.5],
-      [t.accent, t.bg, 4.5], // the pass button's text
-      [t.warn, t.bg, 4.5], // the off pill sits on --bg
+      [t.accent, t.bg, 4.5], // the back button
+      [t.accent, t.card, 4.5], // the pass button, and an on switch
+      [t.accent, t.pressed, 4.5], // the pass button while pressed
+      [t.red, t.card, 4.5], // Reset stats…
+      [t.red, t.pressed, 4.5],
+      [t.muted, t.pressed, 4.5], // the Stats row
+      [t.ink, t.button, 4.5], // the dialog's buttons
       [t["hero-ink"], t.hero, 4.5],
       [t["track-off"], t.card, 3], // an off switch on its row
-      [t.accent, t.card, 3], // an on switch on its row, and the hero switch when the card steps back
-      [heroTrack, t.hero, 3], // the hero switch, on, on the green card
+      [t["accent-idle"], t.card, 3], // an on switch while Lurk mode is off or paused
+      [heroTrack, t.hero, 3], // the main switch on the green card
     ];
     for (const [fg, bg, min] of pairs)
       expect(contrast(fg, bg), `${name}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(min);
@@ -130,59 +137,29 @@ test("C5: popup token pairs meet contrast in light and dark", () => {
 
 test("C5: website text colours meet contrast on every surface they sit on", () => {
   const css = read("site/src/style.css");
-  const root = css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {")));
-  const t = Object.fromEntries(
-    [...root.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2]]),
-  );
-  const surfaces = [t.bg, t["bg-2"], t.card, t["card-2"]];
-  for (const ink of [t.ink, t["ink-2"], t.muted, t.accent])
-    for (const surface of surfaces)
-      expect(contrast(ink, surface), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(t["on-accent"], t.accent)).toBeGreaterThanOrEqual(4.5);
-  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({
-    selector: m[1].trim(),
-    body: m[2],
-  }));
-  const literal = (body: string, prop: string) => {
-    const value = new RegExp(`(?:^|[;\\s])${prop}: (#[0-9a-f]{3}(?:[0-9a-f]{3})?);`, "i").exec(
-      body,
-    )?.[1];
-    return value?.length === 4 ? `#${[...value.slice(1)].map((c) => c + c).join("")}` : value;
-  };
-  // The popup replica keeps the popup's light colours: its text sits on the card or on a row.
-  const replica = rules.find((r) => r.selector === ".replica")?.body ?? "";
-  const replicaSurfaces = [literal(replica, "background"), "#f0f3ef"];
-  for (const { selector, body } of rules) {
-    const fg = literal(body, "color");
-    if (!fg) continue;
-    const bg = literal(body, "background");
-    // A literal text colour on its own literal background (avatar, bubbles, replica hero, status).
-    const on = bg ? [bg] : selector.startsWith(".replica") ? replicaSurfaces : [];
-    for (const surface of on)
-      expect(contrast(fg, surface!), `${selector}: ${fg} on ${surface}`).toBeGreaterThanOrEqual(
-        4.5,
-      );
+  for (const [name, t] of Object.entries(themesOf(css, ":root"))) {
+    for (const ink of [t.ink, t["ink-2"], t.muted, t.accent])
+      for (const surface of [t.bg, t.alt, t.card])
+        expect(contrast(ink, surface), `${name}: ${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.ink, t.button), `${name}: neutral button`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t["on-prime"], t.prime), `${name}: green button`).toBeGreaterThanOrEqual(4.5);
   }
-  // Text faded with opacity: its token colour, blended into each surface, still meets 4.5:1.
-  for (const { selector, body } of rules) {
-    const alpha = /opacity: ([\d.]+);/.exec(body)?.[1];
-    const token = /\bcolor: var\(--([\w-]+)\)/.exec(body)?.[1];
-    if (!alpha || !token) continue;
-    for (const surface of surfaces) {
-      const [f, b] = [hex(t[token]), hex(surface)];
-      const mixed = `#${f
-        .map((v, i) =>
-          Math.round(v * +alpha + b[i] * (1 - +alpha))
-            .toString(16)
-            .padStart(2, "0"),
-        )
-        .join("")}`;
-      expect(
-        contrast(mixed, surface),
-        `${selector}: --${token} at ${alpha} on ${surface}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+  // A literal text colour on its own literal background (avatar, bubbles).
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const literal = (prop: string) =>
+      new RegExp(`(?:^|[;\\s])${prop}: (#[0-9a-f]{6});`, "i").exec(body)?.[1];
+    const [fg, bg] = [literal("color"), literal("background")];
+    if (fg && bg) expect(contrast(fg, bg), selector.trim()).toBeGreaterThanOrEqual(4.5);
+    expect(body, `${selector.trim()}: no faded text`).not.toMatch(/(^|\s)opacity:/);
   }
+});
+
+test("C8: the website's picture of the popup uses the popup's own colours", () => {
+  const popup = themesOf(read("src/popup/popup.css"), ":root");
+  const replica = themesOf(read("site/src/style.css"), "\\.replica");
+  for (const theme of ["light", "dark"] as const)
+    for (const [name, value] of Object.entries(replica[theme]))
+      expect(value, `${theme} --${name}`).toBe(popup[theme][name.replace(/^p-/, "")]);
 });
 
 // ---- C2: the app list drifts from the manifest and the privacy policy --------------------------
@@ -245,39 +222,30 @@ test("C2: every manifest host is a supported app and named in the privacy policy
 });
 
 // ---- C8: the website's static copy contradicts the store states in site/src/release.ts ----------
-// main.ts rewrites the cards at load; the HTML must already say the same, for a visitor without
-// scripts, a crawler and a link preview.
-test("C8: each store card and the hero pill match release.ts", () => {
+// The HTML holds the store links itself (main.ts only moves the green button), so it must match for
+// every visitor, a crawler and a link preview.
+test("C8: the store rows and the hero buttons match release.ts", () => {
   const release = read("site/src/release.ts");
   const stores = [...release.matchAll(/(\w+): \{([^}]*)\}/g)].map(([, id, body]) => ({
     id,
-    name: /name: "([^"]+)"/.exec(body)?.[1] ?? "",
-    store: /store: "([^"]+)"/.exec(body)?.[1] ?? "",
     state: /state: "(live|pending)"/.exec(body)?.[1] ?? "",
     url: /url: "([^"]+)"/.exec(body)?.[1],
   }));
   expect(stores.map((s) => s.id)).toEqual(["chrome", "firefox", "safari"]);
   const html = read("site/index.html").replace(/\s+/g, " ");
   for (const s of stores) {
-    const card = new RegExp(`data-store="${s.id}"(.*?)</div>`).exec(html)?.[1] ?? "";
-    const status = /data-store-status>([^<]*)</.exec(card)?.[1].trim();
-    const link = /<a ([^>]*data-store-link[^>]*)>/.exec(card)?.[1] ?? "";
+    const row = new RegExp(`data-store="${s.id}"(.*?)</li>`).exec(html)?.[1] ?? "";
+    const link = /<a ([^>]*data-store-link[^>]*)>/.exec(row)?.[1] ?? "";
+    const cta = new RegExp(`<a ([^>]*data-cta="${s.id}"[^>]*)>`).exec(html)?.[1] ?? "";
     if (s.state === "live") {
       expect(s.url, `${s.id} url`).toMatch(/^https:\/\//);
-      expect(status, s.id).toBe(`On the ${s.store}`);
-      expect(link, s.id).toContain(`href="${s.url}"`);
-      expect(link, s.id).not.toMatch(/\bhidden\b/);
+      expect(link, `${s.id} row`).toContain(`href="${s.url}"`);
+      expect(cta, `${s.id} hero button`).toContain(`href="${s.url}"`);
     } else {
-      expect(status, s.id).not.toMatch(/^On the /);
-      expect(link, s.id).toMatch(/\bhidden\b/);
+      expect(row, `${s.id} row`).toContain("Coming after testing");
+      expect(link + cta, `${s.id}: no link yet`).toBe("");
     }
   }
-  const pill = /<span class="pill-dot"><\/span>([^<]*)</.exec(html)?.[1] ?? "";
-  const soon = /([^·]*) soon\s*$/.exec(pill)?.[1] ?? "";
-  for (const s of stores)
-    if (s.state === "live")
-      expect(pill.replace(soon, ""), `pill: ${s.name} live`).toContain(s.name);
-    else expect(soon, `pill: ${s.name} soon`).toContain(s.name);
 });
 
 test("C2: every host a network rule acts on is named in the privacy policy", () => {

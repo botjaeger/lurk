@@ -148,10 +148,16 @@ chrome.runtime.onMessage.addListener((message: Partial<CountMessage> | null, sen
   void enqueue(() => addCount(site.id, kind), "count");
 });
 
-chrome.runtime.onInstalled.addListener(sync);
+chrome.runtime.onInstalled.addListener(() => {
+  // Up to 0.1.2 the popup had a theme button; it now follows the system, so its stored choice goes.
+  void enqueue(async () => {
+    await chrome.storage.local.remove("theme");
+  }, "clean-up");
+  void sync();
+});
 chrome.runtime.onStartup.addListener(sync);
-// Only settings changes need the rules re-applied; a stats update, the popup's theme and the
-// session's "running" mark do not.
+// Only settings changes need the rules re-applied; a stats update and the session's
+// "running" mark do not.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && Object.keys(changes).some(isSetting)) void sync();
 });

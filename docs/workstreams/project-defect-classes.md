@@ -8,7 +8,7 @@ sweep's other lenses run. Guards live in `tests/classes.test.ts` unless named ot
 
 - **Rule:** a storage write that depends on a read (a count, a new pause, a stats reset, the shortcut's toggle)
   runs on the worker's promise queue (`enqueue` in `src/background.ts`). The popup asks for it with a
-  `PopupMessage`; it writes only `enabled`, `signals` and `theme` outright.
+  `PopupMessage`; it writes only `enabled` and `signals` outright.
 - **Guard:** `C1: outside the worker, scripts write only keys they set outright` and `C1: every storage write
   in the worker runs on its queue`. Negative control 2026-11-19: a popup `set({ pauseUntil })` and a
   `void resetStats()` off the queue each fail it.
@@ -53,7 +53,7 @@ sweep's other lenses run. Guards live in `tests/classes.test.ts` unless named ot
 
 - **Rule:** a live region's spoken text is written only when it changes; counters inside it are
   `aria-hidden`.
-- **Guard:** "status pill" checks in `tests/e2e/extension.e2e.mjs`. Negative control 2026-11-19: the previous
+- **Guard:** "status:" checks in `tests/e2e/extension.e2e.mjs`. Negative control 2026-11-19: the previous
   popup spoke 5 times on 5 stats updates and once per second of a pause.
 - **Candidates:** `grep -rn "aria-live\|role=\"status\"\|role=\"alert\"" src site`
 - **Instances:**
@@ -64,8 +64,8 @@ sweep's other lenses run. Guards live in `tests/classes.test.ts` unless named ot
 - **Rule:** text 4.5:1 (3:1 large), switch tracks and icons 3:1 against what they sit on, in light and dark
   and in every hero state.
 - **Guard:** `C5: popup token pairs meet contrast in light and dark` (token pairs from `popup.css`, both
-  themes, and the stepped-back hero switch) and `C5: website text colours meet contrast on every surface`
-  (`site/src/style.css` tokens, and every rule with white text on a literal colour). Negative control
+  themes, with pressed buttons and idle switches) and `C5: website text colours meet contrast on every surface`
+  (`site/src/style.css` tokens in both themes, and every literal text colour on a literal background). Negative control
   2026-11-19: the previous `popup.css` and `style.css` each fail them.
 - **Candidates:** `grep -n "color:\|background:" src/popup/popup.css site/src/style.css`
 - **Instances:**
@@ -114,13 +114,14 @@ sweep's other lenses run. Guards live in `tests/classes.test.ts` unless named ot
 
 ## C8 — The website's static copy contradicts the store states
 
-- **Rule:** `site/src/release.ts` is the one record of where each store listing stands. `main.ts` rewrites
-  the cards at load, but the static HTML (no scripts, crawlers, link previews) must already say the same:
-  a live store's card shows "On the <store>" and a visible link to its URL; a pending one hides the link;
-  the hero pill names live stores outside its "… soon" part and pending ones inside it.
-- **Guard:** `C8: each store card and the hero pill match release.ts`. Negative control 2026-11-19: Chrome set
-  back to `pending`, or the old pill text "Chrome and Firefox · Safari soon", fails it.
-- **Candidates:** `grep -n "data-store\|pill-dot\|soon" site/index.html`
+- **Rule:** `site/src/release.ts` is the one record of where each store listing stands. The static
+  HTML holds the links itself (no scripts, crawlers, link previews): a live store has its URL in its "Get
+  Lurk" row and its hero button; a pending one says "Coming after testing" and has neither. The popup picture
+  on the home page uses the popup's own colours.
+- **Guard:** `C8: the store rows and the hero buttons match release.ts` and `C8: the website's picture of the
+  popup uses the popup's own colours`. Negative control 2026-12-31: Firefox set back to `pending`, or a
+  changed popup `--card`, fails them.
+- **Candidates:** `grep -n "data-store\|data-cta" site/index.html`
 - **Instances:**
   - 2026-11-19 the Chrome Web Store listing was public (0.1.0) while the site said "listing coming soon"
     and the pill said "Chrome and Firefox" with Firefox not listed. Chrome now `live`; pill reads "On the
@@ -129,7 +130,8 @@ sweep's other lenses run. Guards live in `tests/classes.test.ts` unless named ot
 ## C9 — Website content cut off at 200% zoom
 
 - **Rule:** at 200% zoom a 390 px phone is 195 CSS px wide and `body` clips horizontal overflow, so wider
-  content is lost without a scrollbar. Grid tracks use `minmax(0, …)`, `body` wraps long words, and no
+  content is lost without a scrollbar. Grid tracks use `minmax(0, …)`, visually hidden text inside a scroll box
+  stays in it (`position: relative` on the box), `body` wraps long words, and no
   fixed width inside a narrow-screen media query exceeds 195 px.
 - **Guard:** `C9: website layout shrinks to 195 CSS px` (static), plus the lens sweep's collision check at
   195 px. Negative control 2026-11-19: `repeat(2, 1fr)`, `.mini-popup` `width: 250px`, or no
@@ -171,10 +173,10 @@ sweep's other lenses run. Guards live in `tests/classes.test.ts` unless named ot
 - **Candidates:** `grep -n "setTitle\|setBadgeText\|textContent = " src/background.ts src/popup/popup.ts`
 - **Instances:**
   - 2026-11-19 toolbar title "Lurk: read receipts blocked" with Seen switched off (Seen was being sent).
-    Now "Lurk: hiding story views and typing" (names what is hidden; all on keeps the old title).
+    Now "Lurk: hiding typing and story views" (names what is hidden; all on keeps the old title).
   - 2026-11-19 popup opened on every supported app painted "Hide | Lurk does nothing on this page" (and, on
     a first run, an unticked main switch) before the site was known, and the live region took both texts.
-  - Checked, right: badge (`""` / `Ns` / `OFF`), status pill (`statusFor` reads covers + signals), Stats.
+  - Checked, right: badge (`""` / `Ns` / `OFF`), status line (`statusFor` reads covers + signals), Stats.
     Not a user path: `chrome.action.openPopup()` on Chat in Gmail shows "this page" because no Lurk script
     runs there and no activeTab grant is given (an icon click grants it); see AUD-001.
 

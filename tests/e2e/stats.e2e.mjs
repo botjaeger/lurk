@@ -1,6 +1,6 @@
 // Stats in headless Chromium with the real extension: pnpm e2e
 // Each blocked signal is counted once per read / story / typing burst, per app, only while that
-// signal is being hidden, and shown in the popup's Stats with a two-step reset. Sites are faked with
+// signal is being hidden, and shown in the popup's Stats view, with a reset that asks first. Sites are faked with
 // Playwright routes (as in social.e2e.mjs and apps.e2e.mjs).
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -286,20 +286,31 @@ const post = async (origin, url, init) =>
   const popup = await ctx.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
   await wait(400);
-  await popup.getByText("Stats", { exact: true }).click();
-  const total = await popup.locator("#stats-total").textContent();
+  const focused = () => popup.evaluate(() => document.activeElement?.id);
   check(
-    "popup: total names every kind",
-    /Hidden since .+: 8 Seen, 2 story views and 4 typing/.test(total),
-    total,
+    "popup: the Stats row shows the total",
+    (await popup.locator("#stats-sum").textContent()) === "14 hidden",
+    await popup.locator("#stats-sum").textContent(),
   );
-  const rows = await popup.$$eval("#stats-list li", (els) =>
-    els.map((li) => li.innerText.replace(/\s+/g, " ")),
+  await popup.locator("#open-stats").focus();
+  await popup.keyboard.press("Enter");
+  check(
+    "popup: Stats opens from the keyboard in place of the first view, focus on Back",
+    (await popup.locator("#stats").isVisible()) &&
+      !(await popup.locator("#home").isVisible()) &&
+      (await focused()) === "back",
   );
   check(
-    "popup: one row per app with counts, in the popup's app order",
+    "popup: says since when",
+    /^Hidden since .+/.test(await popup.locator("#stats-since").textContent()),
+  );
+  const rows = await popup.$$eval("#stats-rows tr", (els) =>
+    els.map((tr) => [...tr.cells].map((c) => c.textContent).join(" ")),
+  );
+  check(
+    "popup: one row per app (Seen, typing, stories), a dash where the app has no stories, a total",
     rows.join(" | ") ===
-      "Google Chat 1 Seen and 1 typing | Facebook and Messenger 3 Seen and 1 typing | Instagram 1 story view | WhatsApp 3 Seen, 1 story view and 1 typing | Teams 1 Seen and 1 typing",
+      "Facebook and Messenger 3 1 0 | Google Chat 1 1 – | Instagram 0 0 1 | Teams 1 1 – | WhatsApp 3 1 1 | All apps 8 4 2",
     rows,
   );
   await sw.evaluate(() =>
@@ -311,45 +322,64 @@ const post = async (origin, url, init) =>
   await wait(300);
   check(
     "popup: updates live while open",
-    (await popup.locator("#stats-list").innerText()).includes("2 typing"),
+    (await popup.locator("#stats-rows tr.total").innerText()).replace(/\s+/g, " ") ===
+      "All apps 8 5 2",
   );
 
-  await popup.getByRole("button", { name: "Reset stats" }).click();
-  await wait(4300);
+  const dialog = popup.getByRole("alertdialog", { name: "Reset stats?" });
+  const reset = popup.getByRole("button", { name: "Reset stats…" });
+  await reset.click();
   check(
-    "popup: an armed reset disarms by itself",
-    (await popup.getByRole("button", { name: "Reset stats" }).count()) === 1 &&
+    "popup: Reset asks first, focus on Cancel",
+    (await dialog.isVisible()) && (await focused()) === "reset-cancel",
+  );
+  await popup.keyboard.press("Escape");
+  check(
+    "popup: Escape cancels and focus returns to Reset",
+    !(await dialog.isVisible()) &&
+      (await focused()) === "reset-stats" &&
       (await n("meta", "seen")) === 3,
   );
-  await popup.getByRole("button", { name: "Reset stats" }).click();
+  await reset.click();
+  await popup.getByRole("button", { name: "Cancel" }).click();
   await wait(200);
   check(
-    "popup: first Reset click only asks",
-    (await popup.getByRole("button", { name: "Click again to reset" }).count()) === 1 &&
-      (await n("meta", "seen")) === 3,
+    "popup: Cancel keeps the counts",
+    !(await dialog.isVisible()) && (await n("meta", "seen")) === 3,
   );
-  await popup.getByRole("button", { name: "Click again to reset" }).click();
+  await reset.click();
+  await popup.getByRole("button", { name: "Reset", exact: true }).click();
   await wait(300);
   const after = {
-    total: await popup.locator("#stats-total").textContent(),
-    rows: await popup.locator("#stats-list li").count(),
+    empty: await popup.locator("#stats-empty").isVisible(),
+    links: await popup.locator("#stats-open a").count(),
+    table: await popup.locator("#stats-full").isVisible(),
     resetShown: await popup.locator("#reset-stats").isVisible(),
+    focus: await focused(),
     stored: await stats(),
   };
   check(
-    "popup: second click clears; Reset hides when there is nothing to reset",
-    after.total === "Nothing hidden yet. Open a chat on a supported app." &&
-      after.rows === 0 &&
+    "popup: Reset clears; the empty view links the five apps and has no Reset",
+    after.empty &&
+      after.links === 5 &&
+      !after.table &&
       !after.resetShown &&
+      after.focus === "back" &&
       Object.keys(after.stored).length === 0,
     after,
   );
+  check(
+    "popup: version shown from the manifest",
+    (await popup.locator("#version").textContent()) ===
+      `Lurk ${await sw.evaluate(() => chrome.runtime.getManifest().version)}`,
+  );
 
-  await popup.getByText("Stats", { exact: true }).focus();
   await popup.keyboard.press("Enter");
   check(
-    "popup: Stats closes from the keyboard",
-    !(await popup.locator("details.stats").evaluate((d) => d.open)),
+    "popup: Back returns to the first view, focus on the Stats row",
+    (await popup.locator("#home").isVisible()) &&
+      (await focused()) === "open-stats" &&
+      (await popup.locator("#stats-sum").textContent()) === "None yet",
   );
   const rules = await sw.evaluate(() => chrome.declarativeNetRequest.getEnabledRulesets());
   check(

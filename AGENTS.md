@@ -65,7 +65,7 @@ is read-only at the top level and a job asks for more (`tests/workflows.test.ts`
 | `amo-metadata.json` | The Firefox Add-ons listing and reviewer notes. Every release sends it (`web-ext sign --amo-metadata`), so keep its facts true. |
 | `src/background.ts` | Service worker (Firefox: background script). Applies state: toggles the DNR rulesets, badge, title, pass-through alarm; adds Stats counts. |
 | `rules.json`, `rules-typing.json` | Static DNR rulesets `block_receipts` (Google Chat + Teams Seen) and `block_typing` (Google Chat typing). |
-| `src/sites.ts` | The one list of supported apps (`SITES`: id, host regex, name, `covers`, optional `note`) and `siteFor(host)`. Imported by the popup and the worker. |
+| `src/sites.ts` | The one list of supported apps (`SITES`: id, host regex, name, `covers`, `open` link, optional `seenNote` and `footnote`) and `siteFor(host)`. Imported by the popup and the worker. |
 | `src/shared.ts` | Types and helpers for every script: `Kind`, `KINDS`, the `Stored` storage shape, `readLocal`, `CountMessage`. |
 | `src/content/page.ts` | MAIN world on Facebook, Messenger, Instagram, Teams: hooks `WebSocket.send`, fetch/XHR and worker `postMessage`; the decisions are in `frames.ts`. |
 | `src/content/frames.ts` | Pure: socket-frame edits (`editFrame`), worker messages (`idleChatStates`), HTTP `classify`. Unit-tested. |
@@ -74,7 +74,7 @@ is read-only at the top level and a job asks for more (`tests/workflows.test.ts`
 | `src/content/gchat.ts` | MAIN world on Google Chat: blocks nothing, only reports counts (the DNR rules block). |
 | `src/content/events.ts` | The page scripts' side of the DOM events: `count()` and `followState()`. |
 | `src/content/bridge.ts` | Isolated world everywhere: sends settings to the page scripts, de-duplicates and forwards counts, answers the popup's `lurk:host`. |
-| `src/popup/` | Toolbar popup (`popup.html`, `popup.css`, `popup.ts`). |
+| `src/popup/` | Toolbar popup (`popup.html`, `popup.css`, `popup.ts`): the first view and the Stats view. Every state fits 600 px, the most a browser gives a popup. |
 | `scripts/build.mjs` | Bundles `SCRIPTS` (esbuild, IIFE, unminified) and copies `ASSETS` into `dist/<browser>`, merges the overlay, zips Chrome and Firefox. |
 | `scripts/release.mjs`, `scripts/cws-publish.mjs` | `pnpm release` (bump, gate, commit, tag, push) and the Chrome Web Store upload the release workflow runs. Both unit-tested (`tests/release.test.ts`, `tests/cws.test.ts`). |
 | `pnpm-workspace.yaml` | pnpm workspace: the root (extension tooling) and `site/`, one `pnpm-lock.yaml`; esbuild may run its install script. |
@@ -104,7 +104,7 @@ is read-only at the top level and a job asks for more (`tests/workflows.test.ts`
   state. Stats-only storage changes do not re-apply.
 - Every read-then-write of storage (counts, a new pause, the stats reset, the shortcut's toggle) runs on that
   queue. The popup asks for a pause or a reset with a `PopupMessage` (`lurk:pause`, `lurk:reset-stats`),
-  accepted only from the extension's own pages; it writes `enabled`, `signals` and `theme` directly.
+  accepted only from the extension's own pages; it writes `enabled` and `signals` directly.
   `tests/classes.test.ts` fails on a new write outside these rules.
 
 ## Storage
@@ -115,8 +115,10 @@ is read-only at the top level and a job asks for more (`tests/workflows.test.ts`
 | `signals` | local | `{seen, stories, typing}`, each default true. |
 | `pauseUntil` | local | Epoch ms while "Let receipts through" runs. Local, not session: Firefox cannot open session storage to content scripts. |
 | `stats` | local | `{since, sites: {<site id>: {seen, stories, typing}}}`. |
-| `theme` | local | `"light"` / `"dark"`; absent = follow the system. |
 | `running` | session | Set on the worker's first run after browser start; when missing, a stale `pauseUntil` is removed, so a pause never survives a restart. |
+
+The popup and the website follow the system's light or dark setting. `theme` (local, up to 0.1.2) is removed
+when the extension updates.
 
 A new stored value must also be listed in `site/privacy.html` ("What the extension stores on your device").
 
@@ -157,7 +159,7 @@ Every one of these changes together:
 - tests: the per-app e2e checks, the popup `view()` checks in `social.e2e.mjs`, the Stats rows in
   `stats.e2e.mjs`
 - `amo-metadata.json` (description), `README.md` (table, how it works, limits), `site/index.html` (intro,
-  app strip, table, footer), `site/privacy.html` (host list), `site/terms.html` (not-affiliated list)
+  table, footer), `site/privacy.html` (host list), `site/terms.html` (not-affiliated list)
 
 ## Testing
 

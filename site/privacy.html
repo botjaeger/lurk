@@ -8,7 +8,8 @@
       name="description"
       content="Lurk collects no personal data. What the extension keeps on your device, what its permissions are for, and how this website handles visits."
     />
-    <meta name="theme-color" content="#0b0c0b" />
+    <meta name="theme-color" content="#fbfcfa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b0c0b" media="(prefers-color-scheme: dark)" />
     <link rel="canonical" href="https://botjaeger.github.io/lurk/privacy.html" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Lurk" />
@@ -24,21 +25,48 @@
     <a href="#main" class="skip-link">Skip to content</a>
 
     <header class="wrap header">
-      <a href="./" class="brand">
-        <img src="/mark.svg" alt="" width="40" height="40" />
-        <span>Lurk</span>
-      </a>
-      <nav class="doc-nav" aria-label="Main">
+      <a href="./" class="brand"
+        ><img src="/mark.svg" alt="" width="36" height="36" /><span>Lurk</span></a
+      >
+      <nav class="nav" aria-label="Main">
         <a href="./">Home</a>
         <a href="./privacy.html" aria-current="page">Privacy</a>
         <a href="./terms.html">Terms</a>
         <a href="https://github.com/botjaeger/lurk">Source</a>
       </nav>
+      <!-- Narrow screens: the same links behind a Menu button. -->
+      <details class="menu" data-menu>
+        <summary>
+          <svg
+            class="icon menu-closed"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path d="M4 7h16 M4 12h16 M4 17h16" /></svg
+          ><svg
+            class="icon menu-open"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12 M18 6 6 18" /></svg
+          >Menu
+        </summary>
+        <nav aria-label="Main">
+          <a href="./">Home</a>
+          <a href="./privacy.html" aria-current="page">Privacy</a>
+          <a href="./terms.html">Terms</a>
+          <a href="https://github.com/botjaeger/lurk">Source</a>
+        </nav>
+      </details>
     </header>
 
     <main id="main" class="wrap doc-page">
-      <p class="eyebrow">Last updated 19 November 2026</p>
       <h1 class="display">Privacy Policy</h1>
+      <p class="updated">Last updated 31 December 2026</p>
 
       <div class="summary">
         <p class="summary-title">The short version</p>
@@ -50,7 +78,7 @@
 
       <div class="doc-cols">
         <nav class="toc" aria-labelledby="toc-heading">
-          <p id="toc-heading" class="eyebrow">On this page</p>
+          <p id="toc-heading" class="toc-title">On this page</p>
           <ul>
             <li><a href="#collects">What it collects</a></li>
             <li><a href="#looks">What it looks at</a></li>
@@ -88,11 +116,11 @@
             The extension keeps a few values in your browser's own extension storage. They never
             leave your device:
           </p>
-          <ul class="rows">
+          <ul>
             <li>
               whether Lurk is switched on, and which signals to hide (Seen, story views, typing);
             </li>
-            <li>your light or dark theme for the popup;</li>
+
             <li>
               how many Seen receipts, story views and typing signals it hid on each app, and the
               date counting started;
@@ -108,7 +136,7 @@
           </p>
 
           <h2 id="permissions">Why the extension needs its permissions</h2>
-          <ul class="rows">
+          <ul>
             <li>
               <strong>Access to the supported apps</strong> (chat.google.com, facebook.com,
               messenger.com, instagram.com, web.whatsapp.com, teams.microsoft.com, teams.live.com,
@@ -156,11 +184,12 @@
     </main>
 
     <footer class="footer">
-      <div class="wrap">
-        <span>© 2026 Lurk · <span data-version></span></span>
+      <div class="wrap footer-row">
+        <p>
+          © 2026 Lurk · <span data-version></span> · Not affiliated with Meta, Google or Microsoft
+        </p>
         <nav aria-label="Footer">
-          <a href="./">Home</a>
-          <a href="./terms.html">Terms</a>
+          <a href="./privacy.html">Privacy</a> <a href="./terms.html">Terms</a>
           <a href="https://github.com/botjaeger/lurk">Source</a>
         </nav>
       </div>

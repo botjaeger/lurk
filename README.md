@@ -61,17 +61,18 @@ the build bundles each script with esbuild, unminified. The extension has no run
 
 ## Using it
 
-- **Lurk mode** (the green card in the toolbar popup) is the main switch. Its status line says what is
-  hidden on the site you are on.
-- **Hide on <site>** has a switch each for Seen on messages, Typing and Story views. A signal the site does
-  not have says "Not on <site>" instead.
-- **Let receipts through for 10 s:** when you do want someone to see you read it, click this, then reopen the
+- **Lurk mode** at the top of the toolbar popup is the main switch. The card is green while Lurk hides
+  something on the site you are on, and its status line says what.
+- **Hide** has a switch each for Seen on messages, Typing and Story views. They apply to every app. A signal
+  the open app does not have says "Not in <app>" instead.
+- **Open** lists the supported apps when the open tab is not one of them.
+- **Let receipts through for 10 seconds:** when you do want someone to see you read it, click this, then reopen the
   chat. Lurk turns back on by itself.
-- **Stats** counts how many Seen receipts, typing bursts and story views Lurk hid, per app, kept only in your
-  browser.
+- **Stats** opens the counts of Seen receipts, typing bursts and story views Lurk hid, per app, kept only in
+  your browser. **Reset stats…** asks first.
 - `Alt+Shift+U` turns Lurk on or off from any tab. The toolbar badge shows `OFF` when nothing is hidden and a
   countdown while receipts are let through.
-- The sun/moon button switches the popup between light and dark.
+- The popup follows the light or dark setting of your system.
 
 ## Good to know
 

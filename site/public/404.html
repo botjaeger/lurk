@@ -10,7 +10,19 @@
     <link rel="icon" href="https://botjaeger.github.io/lurk/icon-32.png" />
     <style>
       :root {
-        color-scheme: dark;
+        color-scheme: light dark;
+        --bg: #fbfcfa;
+        --ink: #111311;
+        --ink-2: #3b423d;
+        --accent: #0e7a3c;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0c0b;
+          --ink: #eef1ec;
+          --ink-2: #c9cfc8;
+          --accent: #1fd566;
+        }
       }
       body {
         margin: 0;
@@ -19,8 +31,8 @@
         place-items: center;
         padding: 24px;
         box-sizing: border-box;
-        background: #0b0c0b;
-        color: #eef1ec;
+        background: var(--bg);
+        color: var(--ink);
         font:
           400 17px/1.55 system-ui,
           -apple-system,
@@ -39,7 +51,7 @@
       }
       p {
         margin: 0 0 24px;
-        color: #c9cfc8;
+        color: var(--ink-2);
       }
       a {
         display: inline-flex;
@@ -53,7 +65,7 @@
         text-decoration: none;
       }
       a:focus-visible {
-        outline: 3px solid #1fd566;
+        outline: 3px solid var(--accent);
         outline-offset: 3px;
       }
     </style>

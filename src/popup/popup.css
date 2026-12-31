@@ -1,48 +1,38 @@
-/* Lurk popup. Layout follows Brainrot's popup: header, one bold hero card with the main switch and a
-   live status pill, then soft rounded rows. Colours only from these tokens. Light is the default;
-   the system dark setting, or html[data-theme] from the theme button, picks the other set. */
+/* Lurk popup. Two views, "Lurk" and "Stats", built from grouped lists as in system settings: a small
+   label, one rounded group with hairlines between its rows, a footnote. It follows the system's
+   light or dark setting. Colours only from these tokens. The tallest state must stay under 600 px,
+   the most a browser gives a popup (tests/e2e/social.e2e.mjs checks it). */
 :root {
-  color-scheme: light;
-  --bg: #fbfcfa;
-  --card: #f0f3ef;
+  color-scheme: light dark;
+  --bg: #eef1ed;
+  --card: #ffffff;
   --ink: #111311;
-  --muted: #5a615c;
-  --line: #d3d9d3;
+  --muted: #565d58;
+  --line: #dde2dd;
   --accent: #0e7a3c; /* accent as text, outline and "on" switch */
+  --accent-idle: #6f9b80; /* an "on" switch that hides nothing now: Lurk mode off, or a pause */
+  --track-off: #7c847e; /* 3:1 against --card, so an off switch still reads */
+  --button: #e3e8e3;
+  --pressed: #e9ede9; /* a list button while pressed */
+  --red: #b3261e;
   --hero: #1fd566;
   --hero-ink: #06210f;
-  --pill: rgba(6, 33, 15, 0.12);
-  --track-off: #7c847e; /* 3:1 against --card, so an off switch still reads */
-  --warn: #b3261e;
-  --glow: 0 10px 24px rgba(14, 122, 60, 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
+  :root {
     --bg: #111311;
-    --card: #1b1e1b;
+    --card: #1f231f;
     --ink: #eef1ee;
-    --muted: #9ba49e;
-    --line: #2f3530;
+    --muted: #a3aca6;
+    --line: #343a35;
     --accent: #1fd566;
+    --accent-idle: #3f7d57;
     --track-off: #6b736d;
-    --warn: #f2b8b5;
-    --glow: 0 10px 32px rgba(31, 213, 102, 0.22);
+    --button: #2d332e;
+    --pressed: #2d332e;
+    --red: #f2b8b5;
   }
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #111311;
-  --card: #1b1e1b;
-  --ink: #eef1ee;
-  --muted: #9ba49e;
-  --line: #2f3530;
-  --accent: #1fd566;
-  --track-off: #6b736d;
-  --warn: #f2b8b5;
-  --glow: 0 10px 32px rgba(31, 213, 102, 0.22);
 }
 
 * {
@@ -55,7 +45,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font:
-    14px/1.4 system-ui,
+    14px/18px system-ui,
     -apple-system,
     "Segoe UI Variable",
     "Segoe UI",
@@ -63,11 +53,11 @@ body {
     sans-serif;
 }
 
-main {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 14px 14px 16px;
+h1,
+h2,
+p,
+ul {
+  margin: 0;
 }
 
 [hidden] {
@@ -80,140 +70,79 @@ main {
   visibility: hidden;
 }
 
+button {
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* ---- Header ---------------------------------------------------------------------------------- */
-.top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 2px;
-}
-
-.top img {
-  border-radius: 9px;
-  box-shadow: 0 0 0 1px var(--line);
-}
-
-.brand {
-  font-size: 21px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.version {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.icon-button {
-  margin-left: auto;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.icon-button:hover {
-  color: var(--ink);
-}
-
-/* Shows the theme you would switch to. */
-.icon-button .sun {
-  display: none;
-}
-
-:root[data-dark="true"] .icon-button .sun {
-  display: block;
-}
-
-:root[data-dark="true"] .icon-button .moon {
-  display: none;
-}
-
-/* ---- Hero ------------------------------------------------------------------------------------ */
-.hero {
+.view {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px 18px 16px;
-  border-radius: 24px;
-  background: var(--hero);
-  color: var(--hero-ink);
-  box-shadow: var(--glow);
+  gap: 14px;
+  padding: 14px;
 }
 
-/* Off or paused: the card steps back so the warning reads. */
-.hero[data-state="off"] {
-  background: var(--card);
-  color: var(--ink);
-  box-shadow: none;
-}
-
-.hero-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.hero h1 {
-  margin: 0;
-  font-size: 23px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-}
-
-.tagline {
-  margin: 2px 0 0;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.pill {
-  margin: 0;
+/* ---- Header: green only while Lurk is hiding something here ------------------------------------ */
+.hero {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 14px;
-  border-radius: 999px;
-  background: var(--pill);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.3;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--card);
 }
 
-.hero[data-state="off"] .pill {
-  background: var(--bg);
+.hero[data-state="hiding"] {
+  background: var(--hero);
+  color: var(--hero-ink);
 }
 
-.pill::before {
-  content: "✓";
+.hero img {
   flex: none;
-  font-weight: 800;
 }
 
-.pill[data-tone="warn"] {
-  color: var(--warn);
+.hero-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.pill[data-tone="warn"]::before {
-  content: "!";
+h1 {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 700;
 }
 
-.pill[data-tone="idle"]::before {
-  content: "–";
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.status svg {
+  margin-top: 2px;
+  stroke-width: 2.4;
 }
 
 /* ---- Switches -------------------------------------------------------------------------------- */
@@ -239,7 +168,6 @@ main {
   height: 20px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   transition: transform 0.15s;
 }
 
@@ -251,17 +179,18 @@ main {
   transform: translateX(18px);
 }
 
-/* A switch the open site has no support for: the row says "Not on …" instead. */
+.group[data-idle="true"] .switch:checked {
+  background: var(--accent-idle);
+}
+
+/* A signal the open app does not have: the row says "Not in …" instead. */
 .switch:disabled {
   display: none;
 }
 
 .switch-hero {
-  width: 58px;
+  width: 52px;
   height: 32px;
-  /* An input does not inherit color: without this its focus ring (currentColor) is the browser's
-     field text, white in dark mode, 1.9:1 on the green card. */
-  color: inherit;
 }
 
 .switch-hero::after {
@@ -269,69 +198,79 @@ main {
   height: 26px;
 }
 
-.switch-hero:checked {
+.switch-hero:checked::after {
+  transform: translateX(20px);
+}
+
+.hero[data-state="hiding"] .switch-hero {
   background: #0b0c0b;
 }
 
-/* Off or paused, the card is --card: the near-black track would vanish on the dark one. */
-.hero[data-state="off"] .switch-hero:checked {
-  background: var(--accent);
+.hero[data-state="hiding"] .switch-hero:focus-visible {
+  outline-color: var(--hero-ink);
 }
 
-.switch-hero:checked::after {
-  transform: translateX(26px);
-}
-
-.switch-hero:focus-visible {
-  outline-color: currentColor;
-}
-
-/* ---- Hide rows ------------------------------------------------------------------------------- */
-.site {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.section-label {
-  margin: 2px 0 0;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.rows {
+/* ---- Grouped lists --------------------------------------------------------------------------- */
+.section {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
+.section-label {
+  padding: 0 14px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.footnote {
+  padding: 0 14px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.footnote:empty {
+  display: none;
+}
+
+.group {
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--card);
+  list-style: none;
+}
+
 .row {
-  min-height: 52px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 12px 0 16px;
-  border-radius: 18px;
-  background: var(--card);
+  padding: 4px 0;
   cursor: pointer;
 }
 
-.row svg {
-  flex: none;
+.row + .row,
+.group li + li {
+  border-top: 1px solid var(--line);
 }
 
-.row-label {
-  flex-grow: 1;
-  font-weight: 700;
+.row-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.row-note {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
 }
 
 .unsupported {
-  font-size: 12px;
-  color: var(--muted);
-  text-align: right;
+  font-size: 13px;
 }
 
 .row:has(.switch:disabled) {
@@ -339,137 +278,257 @@ main {
   cursor: default;
 }
 
-/* ---- Pass-through ---------------------------------------------------------------------------- */
-.pass {
-  min-height: 44px;
-  border: 1.5px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
+.group a {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink);
+  text-decoration: none;
 }
 
-.pass[aria-disabled="true"] {
+.group a svg {
   color: var(--muted);
-  cursor: default;
+  stroke-width: 2;
 }
 
-/* ---- Stats ----------------------------------------------------------------------------------- */
-.stats summary {
+.group a:hover {
+  text-decoration: underline;
+}
+
+.group a:active {
+  color: var(--muted);
+}
+
+/* ---- Buttons --------------------------------------------------------------------------------- */
+.action {
+  width: 100%;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.destructive {
+  color: var(--red);
+  font-weight: 500;
+}
+
+.link {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.link-label {
+  flex: 1 1 0;
+}
+
+.link-value {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+  color: var(--muted);
+  stroke-width: 2.2;
+}
+
+.action:active,
+.link:active {
+  background: var(--pressed);
+}
+
+.running {
   min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
-  list-style: none;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.stats summary::-webkit-details-marker {
-  display: none;
+/* ---- Stats ----------------------------------------------------------------------------------- */
+.bar {
+  position: relative;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.stats summary::after {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
+.back {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 4px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 500;
 }
 
-.stats[open] summary::after {
-  transform: translateY(1px) rotate(-135deg);
+.back svg {
+  stroke-width: 2.2;
 }
 
-.stats-total {
-  margin: 0 0 8px;
-  text-align: center;
+.back:active {
+  opacity: 0.6;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+thead th {
+  padding: 10px 0 8px 8px;
+  text-align: right;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
 
-.stats-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+thead th:first-child {
+  padding-left: 0;
+  text-align: left;
 }
 
-.stats-list li {
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 16px;
-  border-radius: 18px;
-  background: var(--card);
+tbody tr {
+  height: 40px;
+  border-top: 1px solid var(--line);
 }
 
-.stats-site {
-  flex: none;
-  font-weight: 700;
+tbody th {
+  padding: 4px 0;
+  text-align: left;
+  font-weight: 400;
 }
 
-.stats-value {
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 700;
+tbody td {
+  padding: 0 0 0 8px;
   text-align: right;
 }
 
-.stats-hint {
-  margin: 8px 0 0;
-  text-align: center;
-  font-size: 12px;
-  color: var(--muted);
+tbody .total > * {
+  font-weight: 700;
 }
 
-.link-button {
-  display: block;
-  min-height: 44px;
-  margin: 0 auto;
-  padding: 0 14px;
-  border: 0;
-  background: transparent;
-  color: var(--warn);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-/* ---- Footer ---------------------------------------------------------------------------------- */
-.tip {
-  margin: 0;
-  padding: 12px 16px;
-  border-radius: 16px;
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 28px 24px;
+  border-radius: 14px;
   background: var(--card);
   text-align: center;
+}
+
+.empty-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.empty-text {
   font-size: 13px;
-  line-height: 1.5;
   color: var(--muted);
 }
 
-.tip[data-tone="note"] {
-  color: var(--ink);
-}
-
-.works-on {
-  margin: 0;
+.version {
   text-align: center;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 16px;
   color: var(--muted);
+}
+
+/* ---- Reset confirmation ---------------------------------------------------------------------- */
+dialog {
+  width: 290px;
+  padding: 20px 16px 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--ink);
+  text-align: center;
+}
+
+dialog::backdrop {
+  background: rgba(17, 19, 17, 0.45);
+}
+
+dialog h2 {
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 700;
+}
+
+dialog p {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.dialog-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.dialog-buttons button {
+  flex: 1 1 0;
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--button);
+  font-weight: 500;
+}
+
+.dialog-buttons .confirm {
+  font-weight: 600;
+}
+
+.dialog-buttons button:active {
+  background: var(--line);
+}
+
+/* ---- System settings ------------------------------------------------------------------------- */
+@media (prefers-contrast: more) {
+  :root {
+    --muted: var(--ink);
+    --line: var(--track-off);
+  }
+}
+
+@media (forced-colors: active) {
+  .switch {
+    border: 1px solid ButtonText;
+  }
+
+  .switch::after {
+    top: 2px;
+    left: 2px;
+    background: ButtonText;
+  }
+
+  .switch:checked {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .switch:checked::after {
+    background: HighlightText;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

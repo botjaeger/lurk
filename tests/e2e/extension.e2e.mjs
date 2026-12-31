@@ -86,7 +86,7 @@ const desc = await page
   .evaluate((el) => el.ariaDescribedByElements?.[0]?.id ?? el.getAttribute("aria-describedby"));
 check("switch described by status", desc === "status", desc);
 
-// The status pill is a live region: record each change a screen reader would speak (text outside
+// The status line is a live region: record each change a screen reader would speak (text outside
 // aria-hidden), to check it speaks once per change of state, not on every tick or stats update.
 await page.evaluate(() => {
   window.__spoken = 0;
@@ -106,7 +106,7 @@ await sw.evaluate(() =>
 );
 await page.waitForTimeout(300);
 check(
-  "status pill: a stats update does not repeat it",
+  "status: a stats update does not repeat it",
   (await page.evaluate(() => window.__spoken)) === 0,
 );
 
@@ -114,7 +114,7 @@ check(
 await page.locator("#pass").click();
 await page.waitForTimeout(2700);
 check(
-  "status pill: the pause is announced once, the countdown is not",
+  "status: the pause is announced once, the countdown is not",
   (await page.evaluate(() => window.__spoken)) === 1,
   await page.evaluate(() => window.__spoken),
 );
@@ -123,20 +123,20 @@ const p = await swState();
 check("pause: badge counts down", /^\d+s$/.test(p.badge), p.badge);
 check(
   "pause: popup says letting through",
-  (await page.locator("#status").textContent()).startsWith("Letting receipts through"),
+  (await page.locator("#status").textContent()).trim().startsWith("Letting receipts through"),
 );
+const running = {
+  button: await page.locator("#pass").isVisible(),
+  text: await page.locator("#pass-running").innerText(),
+  focus: await page.evaluate(() => document.activeElement?.id),
+};
 check(
-  "pause: button aria-disabled, keeps focus",
-  (await page.locator("#pass").getAttribute("aria-disabled")) === "true" &&
-    (await page.evaluate(() => document.activeElement?.id)) === "pass",
+  "pause: a sentence takes the button's place and its focus",
+  !running.button &&
+    /^Reopen the chat now\. Hiding starts again in \d+ s\.$/.test(running.text) &&
+    running.focus === "pass-running",
+  running,
 );
-const before = (await sw.evaluate(() => chrome.storage.local.get("pauseUntil"))).pauseUntil;
-// Playwright's click() waits for aria-disabled to clear, so press the real mouse on the box.
-const box = await page.locator("#pass").boundingBox();
-await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-await page.waitForTimeout(300);
-const after = (await sw.evaluate(() => chrome.storage.local.get("pauseUntil"))).pauseUntil;
-check("pause: click while aria-disabled does not extend", before === after, { before, after });
 
 // Switch off during the pause (same storage write the shortcut makes): pause must be dropped.
 await sw.evaluate(() => chrome.storage.local.set({ enabled: false }));
@@ -169,7 +169,11 @@ check(
 check("pause expiry: receipt blocked", !(await fires(RECEIPT)));
 check(
   "pause expiry: popup back to On",
-  (await page.locator("#status").textContent()) === "Hiding Seen, story views and typing",
+  (await page.locator("#status").textContent()).trim() === "Hiding Seen, typing, stories",
+);
+check(
+  "pause expiry: the button is back, with focus",
+  (await page.evaluate(() => document.activeElement?.id)) === "pass",
 );
 
 // Keyboard: Shift+Tab from the button back through the three Hide boxes to the switch, Space toggles.
@@ -225,7 +229,7 @@ await wait(500);
 s = await swState();
 check(
   "Seen off: toolbar title names what is hidden",
-  s.title === "Lurk: hiding story views and typing" && s.rulesets.join() === "block_typing",
+  s.title === "Lurk: hiding typing and story views" && s.rulesets.join() === "block_typing",
   s,
 );
 await page.locator('[data-signal="seen"]').click();
@@ -235,17 +239,16 @@ check(
   (await swState()).title === "Lurk: read receipts blocked",
 );
 
-// A theme change or the session mark does not re-apply the rules; a setting does.
+// A stats update or the session mark does not re-apply the rules; a setting does.
 await sw.evaluate(() => {
   self.__applies = 0;
   const setTitle = chrome.action.setTitle.bind(chrome.action);
   chrome.action.setTitle = (...a) => (self.__applies++, setTitle(...a));
 });
-await sw.evaluate(() => chrome.storage.local.set({ theme: "dark" }));
+await sw.evaluate(() => chrome.storage.local.set({ stats: { since: 1, sites: {} } }));
 await sw.evaluate(() => chrome.storage.session.set({ running: true }));
 await wait(400);
-check("theme and session writes do not re-apply", (await sw.evaluate(() => self.__applies)) === 0);
-await sw.evaluate(() => chrome.storage.local.remove("theme"));
+check("stats and session writes do not re-apply", (await sw.evaluate(() => self.__applies)) === 0);
 
 // The hero switch's focus ring against the card behind it, rendered, both themes, on and off (C5).
 for (const scheme of ["light", "dark"]) {
@@ -253,8 +256,8 @@ for (const scheme of ["light", "dark"]) {
   for (const enabled of [true, false]) {
     await sw.evaluate((e) => chrome.storage.local.set({ enabled: e }), enabled);
     await wait(300);
-    await page.locator("#theme").focus();
-    await page.keyboard.press("Tab");
+    await page.locator('[data-signal="seen"]').focus();
+    await page.keyboard.press("Shift+Tab");
     const ring = await page.evaluate(() => {
       const rgb = (c) =>
         c

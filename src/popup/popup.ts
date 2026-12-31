@@ -1,4 +1,4 @@
-// The toolbar popup: main switch, per-signal switches for the open site, pass-through, Stats.
+// The toolbar popup: main switch, one switch per signal, pass-through, and the Stats view.
 import {
   KINDS,
   KIND_WORDS,
@@ -9,7 +9,6 @@ import {
   type PopupMessage,
   type Signals,
   type Stats,
-  type Stored,
 } from "../shared";
 import { SITES, siteFor, type Site } from "../sites";
 
@@ -19,38 +18,65 @@ const ask = (message: PopupMessage) =>
     console.error("Lurk: the background worker did not answer", error);
   });
 
-const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const byId = <T extends Element = HTMLElement>(id: string) =>
+  document.getElementById(id) as unknown as T;
 const enabledEl = byId<HTMLInputElement>("enabled");
-const heroEl = byId("hero");
-const statusEl = byId("status");
-// The status pill is a live region: its words, plus a countdown kept aria-hidden so a pause is
-// announced once, not every second. One wrapper span, so the pill's flex gap stays outside the text.
-const statusTextEl = document.createElement("span");
-const statusCountEl = document.createElement("span");
-statusCountEl.setAttribute("aria-hidden", "true");
-const statusWrapEl = document.createElement("span");
-statusWrapEl.append(statusTextEl, statusCountEl);
-statusEl.append(statusWrapEl);
+// The status is a live region: its words, plus a countdown kept aria-hidden so a pause is announced
+// once, not every second.
+const statusTextEl = byId("status-text");
+const statusCountEl = byId("status-count");
 const passEl = byId<HTMLButtonElement>("pass");
-passEl.textContent = `Let receipts through for ${PAUSE_MS / 1000} s`;
-const headingEl = byId("site-heading");
-const tipEl = byId("tip");
+passEl.textContent = `Let receipts through for ${PAUSE_MS / 1000} seconds`;
+const runningEl = byId("pass-running");
 const signalEls = [...document.querySelectorAll<HTMLInputElement>("[data-signal]")];
 const signalOf = (box: HTMLInputElement) => box.dataset.signal as Kind;
 
-const DEFAULT_TIP = "Want them to see it? Let receipts through, then reopen the chat.";
+const ICONS = {
+  check: "M20 6 9 17l-5-5",
+  clock: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7v5l3 2",
+  off: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M5.6 5.6l12.8 12.8",
+  info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 11v5 M12 8h.01",
+  external: "M7 17 17 7 M9 7h8v8",
+};
 
-byId("version").textContent = `v${chrome.runtime.getManifest().version}`;
-byId("works-on").textContent = `Works on ${SITES.map((site) => site.name).join(" · ")}`;
+byId("version").textContent = `Lurk ${chrome.runtime.getManifest().version}`;
+
+// The "Open" lists: every app's web address, in a new tab.
+function openList() {
+  const svg = (name: string, attributes: Record<string, string>) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", name);
+    for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+    return el;
+  };
+  return SITES.map((site) => site.open)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ name, url }) => {
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      const icon = svg("svg", {
+        width: "16",
+        height: "16",
+        viewBox: "0 0 24 24",
+        "aria-hidden": "true",
+      });
+      icon.append(svg("path", { d: ICONS.external }));
+      link.append(name, icon);
+      const item = document.createElement("li");
+      item.append(link);
+      return item;
+    });
+}
+for (const list of document.querySelectorAll("[data-open-list]")) list.append(...openList());
 
 // ---- The open site ----------------------------------------------------------------------------
-// none: no website, or Chrome would not share the address (every box usable); site: an app Lurk
-// knows; other: a website Lurk does nothing on.
-type Page = { kind: "none" } | { kind: "site"; site: Site } | { kind: "other"; host: string };
-let page: Page = { kind: "none" };
+// The supported app in the open tab; null on any other page, or when the browser would not share
+// the address.
+let site: Site | null = null;
 // Nothing is drawn until the open site is known (popup.html starts with html[data-loading], which
-// hides the page): drawn before, the first frame says "Lurk does nothing on this page", with the
-// switches still in their unticked HTML state, then changes.
+// hides the page): drawn before, the first frame says "Open a chat app", with the switches still in
+// their unticked HTML state, then changes.
 let siteKnown = false;
 
 // `url` is the tab's address, or undefined when it could not be found out. Chrome shares the address
@@ -64,33 +90,12 @@ function renderSite(url: string | undefined) {
   } catch {
     // No URL, or a browser page.
   }
-  const site = host ? siteFor(host) : null;
-  page = site ? { kind: "site", site } : host ? { kind: "other", host } : { kind: "none" };
+  site = host ? siteFor(host) : null;
   siteKnown = true;
   return refresh();
 }
 // The e2e tests call renderSite to show the popup as it looks on a given site.
 Object.assign(globalThis, { renderSite });
-
-// What the open site supports, or null for "everything".
-const coversHere = (): Partial<Site["covers"]> | null =>
-  page.kind === "site" ? page.site.covers : page.kind === "other" ? {} : null;
-
-function renderPage() {
-  const covers = coversHere();
-  const name = page.kind === "site" ? page.site.name : "this site";
-  headingEl.textContent = page.kind === "none" ? "Hide" : `Hide on ${name}`;
-  // A switch the open site has no support for is greyed out; the setting itself is kept for other sites.
-  for (const box of signalEls) {
-    const supported = !covers || covers[signalOf(box)] === true;
-    box.disabled = !supported;
-    const hint = box.closest("label")?.querySelector(".unsupported");
-    if (hint) hint.textContent = supported ? "" : `Not on ${name}`;
-  }
-  const note = page.kind === "site" ? page.site.note : "";
-  tipEl.textContent = note || DEFAULT_TIP;
-  tipEl.dataset.tone = note ? "note" : "";
-}
 
 // ---- Settings ---------------------------------------------------------------------------------
 // Each switch writes the whole signals object from the switches' current state.
@@ -102,23 +107,63 @@ for (const box of signalEls) {
 }
 
 interface Status {
-  enabled: boolean;
-  paused: boolean;
-  signals: Partial<Signals>;
+  text: string;
+  icon: keyof typeof ICONS;
+  state: "hiding" | "paused" | "off" | "idle";
 }
 
-// The status pill: what is happening here and now. Returns [text, tone].
-function statusFor({ enabled, paused, signals }: Status): [string, string] {
-  if (!enabled) return ["Off: people see when you read", "warn"];
-  if (paused) return ["Letting receipts through", "warn"];
-  const covers = coversHere();
-  // No website (new tab, chrome:// pages): nothing to hide here, but every switch stays usable.
-  if (page.kind === "none") return ["Lurk does nothing on this page", "idle"];
-  if (covers && !KINDS.some((key) => covers[key] === true))
-    return ["Lurk does nothing on this site", "idle"];
-  const hiding = KINDS.filter((key) => signals[key] !== false && (!covers || covers[key] === true));
-  if (!hiding.length) return ["On, but nothing is switched on below", "warn"];
-  return [`Hiding ${listWords(hiding.map((key) => KIND_WORDS[key]))}`, "ok"];
+// What is happening here and now.
+function statusFor(enabled: boolean, paused: boolean, signals: Partial<Signals>): Status {
+  if (!enabled) return { text: "Off. People see you read.", icon: "off", state: "off" };
+  if (paused) return { text: "Letting receipts through", icon: "clock", state: "paused" };
+  const on = KINDS.filter((key) => signals[key] !== false);
+  if (!on.length) return { text: "On. All switches are off.", icon: "info", state: "idle" };
+  if (!site) return { text: "On. Open a chat app to use it.", icon: "info", state: "idle" };
+  const { covers, name } = site;
+  const hiding = on.filter((key) => covers[key] === true);
+  if (!hiding.length)
+    return { text: `On. Nothing to hide in ${name}.`, icon: "info", state: "idle" };
+  // All three in full would not fit on the line.
+  const words =
+    hiding.length === KINDS.length
+      ? "Seen, typing, stories"
+      : listWords(hiding.map((key) => KIND_WORDS[key]));
+  return { text: `Hiding ${words}`, icon: "check", state: "hiding" };
+}
+
+function renderSignals(state: Status["state"], signals: Partial<Signals>) {
+  for (const box of signalEls) {
+    const key = signalOf(box);
+    // A signal the open app does not have keeps its setting for the other apps.
+    const supported = !site || site.covers[key] === true;
+    box.checked = signals[key] !== false;
+    box.disabled = !supported;
+    const hint = box.closest("label")?.querySelector(".unsupported");
+    if (hint) hint.textContent = supported ? "" : `Not in ${site?.name}`;
+  }
+  const seenNote = document.querySelector('[data-note="seen"]');
+  if (seenNote) seenNote.textContent = site?.seenNote ?? "";
+  byId("signals").dataset.idle = String(state === "off" || state === "paused");
+  byId("signals-note").textContent =
+    state === "off"
+      ? "These apply again when you turn on Lurk mode."
+      : site
+        ? ["These switches apply to every app.", site.footnote].filter(Boolean).join(" ")
+        : "";
+}
+
+// The button shows only where it does something: Lurk is hiding a signal of the open app. During a
+// pause a sentence takes its place, and keyboard focus moves with it.
+function renderPass(state: Status["state"], secondsLeft: number) {
+  const hadFocus = document.activeElement === passEl || document.activeElement === runningEl;
+  const paused = state === "paused" && site !== null;
+  byId("pass-section").hidden = state !== "hiding";
+  runningEl.hidden = !paused;
+  byId("pass-running-text").textContent =
+    `Reopen the chat now. Hiding starts again in ${secondsLeft} s.`;
+  if (!hadFocus) return;
+  const next = paused ? runningEl : state === "hiding" ? passEl : enabledEl;
+  if (document.activeElement !== next) next.focus();
 }
 
 // Returns the pause end so the caller knows whether to keep ticking.
@@ -127,115 +172,108 @@ async function render() {
     enabled = true,
     signals = {},
     stats,
-    theme,
     pauseUntil = 0,
-  } = await readLocal(["enabled", "signals", "stats", "theme", "pauseUntil"]);
+  } = await readLocal(["enabled", "signals", "stats", "pauseUntil"]);
   const secondsLeft = Math.ceil((pauseUntil - Date.now()) / 1000);
   const paused = enabled && secondsLeft > 0;
-  applyTheme(theme);
-  renderPage();
-  renderStats(stats);
+  const { text, icon, state } = statusFor(enabled, paused, signals);
 
   enabledEl.checked = enabled;
-  for (const box of signalEls) box.checked = signals[signalOf(box)] !== false;
-  // aria-disabled, not disabled: a disabled button drops keyboard focus right after it is clicked.
-  passEl.setAttribute("aria-disabled", String(!enabled || paused));
-
-  const [text, tone] = statusFor({ enabled, paused, signals });
+  byId("hero").dataset.state = state;
   // Written only when it changes: rewriting the same words would have the live region repeat them
   // on every stats update and every countdown tick.
   if (statusTextEl.textContent !== text) statusTextEl.textContent = text;
   statusCountEl.textContent = paused ? `: ${secondsLeft} s` : "";
-  statusEl.dataset.tone = tone;
-  heroEl.dataset.state = tone === "warn" ? "off" : "on";
+  byId<SVGElement>("status-icon").firstElementChild?.setAttribute("d", ICONS[icon]);
+
+  byId("open").hidden = site !== null;
+  renderSignals(state, signals);
+  renderPass(state, secondsLeft);
+  renderStats(stats);
   return paused ? pauseUntil : 0;
 }
 
-// ---- Theme: follows the system until the button picks one (local.theme = "light" | "dark") -------
-const themeEl = byId<HTMLButtonElement>("theme");
-const systemDark = matchMedia("(prefers-color-scheme: dark)");
-let themeChoice: Stored["theme"];
-function applyTheme(theme: Stored["theme"]) {
-  themeChoice = theme;
-  const root = document.documentElement;
-  if (theme === "light" || theme === "dark") root.dataset.theme = theme;
-  else delete root.dataset.theme;
-  const dark = theme ? theme === "dark" : systemDark.matches;
-  root.dataset.dark = String(dark);
-  themeEl.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
-}
-themeEl.addEventListener("click", () => {
-  const dark = themeChoice ? themeChoice === "dark" : systemDark.matches;
-  void chrome.storage.local.set({ theme: dark ? "light" : "dark" });
-});
-systemDark.addEventListener("change", () => applyTheme(themeChoice));
-
-// ---- Stats (local.stats = { since, sites: { <site id>: { seen, stories, typing } } }) ------------
+// ---- Stats (local.stats = { since, sites: { <site id>: { seen, typing, stories } } }) ------------
 type Counts = Partial<Record<Kind, number>>;
-const STAT_WORDS: Record<Kind, (n: number) => string> = {
-  seen: (n) => `${n.toLocaleString()} Seen`,
-  stories: (n) => `${n.toLocaleString()} ${n === 1 ? "story view" : "story views"}`,
-  typing: (n) => `${n.toLocaleString()} typing`,
-};
+const homeEl = byId("home");
+const statsEl = byId("stats");
+const resetEl = byId<HTMLButtonElement>("reset-stats");
+const resetDialog = byId<HTMLDialogElement>("reset-dialog");
 const sumOf = (counts: Counts | undefined) =>
   KINDS.reduce((sum, key) => sum + (counts?.[key] || 0), 0);
-const phrase = (counts: Counts) =>
-  listWords(
-    KINDS.filter((key) => (counts[key] ?? 0) > 0).map((key) => STAT_WORDS[key](counts[key] ?? 0)),
-  );
 
-function renderStats(stats: Stats | undefined) {
-  const sites = stats?.sites || {};
-  const totals = { seen: 0, stories: 0, typing: 0 };
-  for (const counts of Object.values(sites))
-    for (const key of KINDS) totals[key] += counts?.[key] || 0;
-  const totalEl = byId("stats-total");
-  const listEl = byId("stats-list");
-  listEl.replaceChildren();
-  resetEl.hidden = !sumOf(totals);
-  if (!sumOf(totals)) {
-    totalEl.textContent = "Nothing hidden yet. Open a chat on a supported app.";
-    return;
-  }
-  const since = new Date(stats?.since || Date.now()).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-  totalEl.textContent = `Hidden since ${since}: ${phrase(totals)}`;
-  for (const site of SITES) {
-    const counts = sites[site.id];
-    if (!counts || !sumOf(counts)) continue;
-    const item = document.createElement("li");
-    const name = document.createElement("span");
-    name.className = "stats-site";
-    name.textContent = site.name;
-    const value = document.createElement("span");
-    value.className = "stats-value";
-    value.textContent = phrase(counts);
-    item.append(name, value);
-    listEl.append(item);
-  }
+function statsRow(name: string, values: (number | null)[], total = false) {
+  const row = document.createElement("tr");
+  if (total) row.className = "total";
+  const head = document.createElement("th");
+  head.scope = "row";
+  head.textContent = name;
+  row.append(head);
+  for (const value of values) row.insertCell().textContent = value?.toLocaleString() ?? "–";
+  return row;
 }
 
-// Two steps, so one stray click cannot wipe the counts.
-const resetEl = byId<HTMLButtonElement>("reset-stats");
-const statsSummaryEl = document.querySelector<HTMLElement>(".stats summary");
-let resetArmed = 0;
-resetEl.addEventListener("click", async () => {
-  if (!resetArmed) {
-    resetEl.textContent = "Click again to reset";
-    resetArmed = setTimeout(() => {
-      resetArmed = 0;
-      resetEl.textContent = "Reset stats";
-    }, 4000);
-    return;
-  }
-  clearTimeout(resetArmed);
-  resetArmed = 0;
-  resetEl.textContent = "Reset stats";
-  // The button hides once there is nothing to reset: keep keyboard focus in the Stats section.
-  statsSummaryEl?.focus();
+function renderStats(stats: Stats | undefined) {
+  const counted = SITES.flatMap((app) => {
+    const counts = stats?.sites?.[app.id];
+    return counts && sumOf(counts) ? [{ app, counts }] : [];
+  });
+  const totals = KINDS.map((key) =>
+    counted.reduce((sum, { counts }) => sum + (counts[key] || 0), 0),
+  );
+  const all = totals.reduce((sum, n) => sum + n, 0);
+  byId("stats-sum").textContent = all ? `${all.toLocaleString()} hidden` : "None yet";
+  byId("stats-full").hidden = !all;
+  resetEl.hidden = !all;
+  byId("stats-empty").hidden = all > 0;
+  byId("stats-open").hidden = all > 0;
+
+  const since = new Date(stats?.since || Date.now());
+  const day = since.toLocaleDateString(undefined, {
+    month: "long",
+    day: "numeric",
+    ...(since.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
+  });
+  byId("stats-since").textContent = `Hidden since ${day}`;
+  byId("reset-text").textContent = `All counts since ${day} are removed. This can’t be undone.`;
+  byId("stats-rows").replaceChildren(
+    ...counted.map(({ app, counts }) =>
+      // A dash where the app has no such signal.
+      statsRow(
+        app.name,
+        KINDS.map((key) => (app.covers[key] === null ? null : counts[key] || 0)),
+      ),
+    ),
+    statsRow("All apps", totals, true),
+  );
+}
+
+function show(view: "home" | "stats") {
+  homeEl.hidden = view !== "home";
+  statsEl.hidden = view !== "stats";
+  scrollTo(0, 0);
+  byId(view === "stats" ? "back" : "open-stats").focus();
+}
+byId("open-stats").addEventListener("click", () => show("stats"));
+byId("back").addEventListener("click", () => show("home"));
+
+// The dialog opens with focus on Cancel, so a stray Enter cannot wipe the counts.
+resetEl.addEventListener("click", () => {
+  resetDialog.showModal();
+  byId("reset-cancel").focus();
+});
+byId("reset-cancel").addEventListener("click", () => resetDialog.close());
+byId("reset-confirm").addEventListener("click", async () => {
+  resetDialog.close();
+  // The Reset button hides once there is nothing to reset: keep keyboard focus in the view.
+  byId("back").focus();
   await ask({ type: "lurk:reset-stats" });
+});
+// Handled here, not left to the browser: an unhandled Escape closes the whole popup.
+resetDialog.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  resetDialog.close();
 });
 
 // ---- Main switch and pass-through -------------------------------------------------------------
@@ -245,7 +283,6 @@ enabledEl.addEventListener("change", () => {
 });
 
 passEl.addEventListener("click", () => {
-  if (passEl.getAttribute("aria-disabled") === "true") return;
   void ask({ type: "lurk:pause" });
 });
 

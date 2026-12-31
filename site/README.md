@@ -12,8 +12,9 @@ pnpm build      # site/dist/ (on a push to main, ../.github/workflows/pages.yml 
 ```
 
 On each extension release, update `src/release.ts`: each store's `state: "live"` and
-`url` once its listing is public. Until then the install buttons lead to the "Get Lurk" section, which
-says each listing is coming.
+`url` once its listing is public, and put the same link in `index.html` (its "Get Lurk" row and hero
+button); `../tests/classes.test.ts` fails while the two differ. A phone or tablet gets "Send link to a
+computer" instead of the install buttons.
 
 The privacy policy (`privacy.html`) describes what the extension stores and why it needs each
 permission; keep it in step with `../manifest.json`. The version shown in the footer is read from that manifest.
